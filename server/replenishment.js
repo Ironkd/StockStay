@@ -70,6 +70,14 @@ function billBackUnitRate(sku) {
   if (soh?.lastUnitRate != null && soh.lastUnitRate !== "") {
     return toDecimal(soh.lastUnitRate);
   }
+  if (sku.unitRate == null || sku.unitRate === "") {
+    // Never bill a client $0 (or crash) because a SKU has not been priced yet.
+    throw new ReplenishmentError(
+      `${sku.name} has no price yet, so it can't be billed. Receive stock with a price first.`,
+      "PRICE_MISSING",
+      { skuId: sku.id }
+    );
+  }
   return toDecimal(sku.unitRate);
 }
 

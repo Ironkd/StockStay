@@ -265,8 +265,8 @@ model Sku {
   name          String
   supplier      String?
   packSize      Decimal   @db.Decimal(18, 6)
-  purchasePrice Decimal   @db.Decimal(18, 4)
-  unitRate      Decimal   @db.Decimal(18, 6)
+  purchasePrice Decimal?  @db.Decimal(18, 4)
+  unitRate      Decimal?  @db.Decimal(18, 6)
   archivedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
