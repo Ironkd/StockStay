@@ -13,7 +13,7 @@ import { Button, Combobox, ConfirmDialog, Icon, Modal } from "../ui";
 import type { ComboboxOption } from "../ui";
 import { AddSupplyItemModal } from "./AddSupplyItemModal";
 import { formatCurrency, formatQty } from "../../utils/format";
-import { describePack, packSizeLabel } from "../../utils/units";
+import { describePack, packSizeLabel, packSizeShort } from "../../utils/units";
 
 type Field = "item" | "pack" | "quantity" | "price";
 
@@ -27,6 +27,8 @@ type Row = {
   quantity: string;
   price: string;
   priceTouched: boolean;
+  /** Added by "Add common items" / a row action. Skipped if the user never fills it in. */
+  prefilled: boolean;
   errors: Partial<Record<Field, string>>;
 };
 
@@ -59,6 +61,7 @@ function blankRow(): Row {
     quantity: "",
     price: "",
     priceTouched: false,
+    prefilled: false,
     errors: {},
   };
 }
@@ -67,11 +70,52 @@ function isBlank(r: Row): boolean {
   return !r.itemText.trim() && !r.supplyItemId && !r.quantity && !r.price && !r.packSize;
 }
 
+/** A row counts toward the receipt unless it was prefilled and never filled in. */
+function isIncluded(r: Row): boolean {
+  if (isBlank(r)) return false;
+  if (r.prefilled && !r.quantity && !r.packSize && !r.priceTouched) return false;
+  return true;
+}
+
 function localToday(): string {
   const d = new Date();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** The price we already know for a pack at a location (last paid there, else catalogue price). */
+function lastKnownPrice(sku: Sku | undefined, locationId: string): number | null {
+  if (!sku) return null;
+  const here = sku.stockOnHands?.find((h) => h.stockLocationId === locationId);
+  const raw = here?.lastPurchasePrice ?? sku.purchasePrice;
+  return raw == null ? null : Number(raw);
+}
+
+/** Choose a sensible pack (and price) for an item's row. Mutates `row`. */
+function applyPackDefault(row: Row, list: Sku[], locationId: string, preferredSkuId?: string) {
+  const stockedHere = list.find((s) => s.stockOnHands?.some((h) => h.stockLocationId === locationId));
+  const chosen = list.find((s) => s.id === preferredSkuId) || stockedHere || list[0];
+  if (chosen) {
+    row.packChoice = chosen.id;
+    row.packSize = "";
+    const price = lastKnownPrice(chosen, locationId);
+    if (!row.priceTouched) row.price = price == null ? "" : String(price);
+  } else {
+    row.packChoice = "new";
+    if (!row.priceTouched) row.price = "";
+  }
+}
+
+function groupSkusByItem(skus: Sku[]): Map<string, Sku[]> {
+  const map = new Map<string, Sku[]>();
+  for (const s of skus) {
+    const list = map.get(s.supplyItemId) || [];
+    list.push(s);
+    map.set(s.supplyItemId, list);
+  }
+  for (const list of map.values()) list.sort((a, b) => Number(a.packSize) - Number(b.packSize));
+  return map;
 }
 
 export const BulkReceiveModal: React.FC<Props> = ({
@@ -99,67 +143,52 @@ export const BulkReceiveModal: React.FC<Props> = ({
   const gridRef = useRef<HTMLTableElement>(null);
   const focusAfterRender = useRef<string | null>(null);
 
-  const skusByItem = useMemo(() => {
-    const map = new Map<string, Sku[]>();
-    for (const s of skus) {
-      const list = map.get(s.supplyItemId) || [];
-      list.push(s);
-      map.set(s.supplyItemId, list);
-    }
-    for (const list of map.values()) list.sort((a, b) => Number(a.packSize) - Number(b.packSize));
-    return map;
-  }, [skus]);
+  const skusByItem = useMemo(() => groupSkusByItem(skus), [skus]);
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const unitCodeFor = (item?: SupplyItem) =>
     item?.baseUnit?.code || units.find((u) => u.id === item?.baseUnitId)?.code;
 
-  /** The price we already know for a pack at this location (last paid, else catalogue price). */
-  const knownPrice = (sku: Sku | undefined): number | null => {
-    if (!sku) return null;
-    const here = sku.stockOnHands?.find((h) => h.stockLocationId === locationId);
-    const raw = here?.lastPurchasePrice ?? sku.purchasePrice;
-    return raw == null ? null : Number(raw);
-  };
+  const knownPrice = (sku: Sku | undefined): number | null => lastKnownPrice(sku, locationId);
 
   const skuById = useMemo(() => new Map(skus.map((s) => [s.id, s])), [skus]);
 
   useEffect(() => {
     let cancelled = false;
-    skusApi
-      .getAll()
-      .then((rowsLoaded) => {
-        if (!cancelled) setSkus(rowsLoaded);
-      })
-      .catch((err) => {
+    // Everything the first render needs (SKUs, prefilled rows, loading flag) is set in one
+    // batch, so there is never a flash of an empty grid before the prefill appears.
+    (async () => {
+      try {
+        const loaded = await skusApi.getAll();
+        if (cancelled) return;
+        setSkus(loaded);
+        if (prefill && prefill.length > 0) {
+          const byItem = groupSkusByItem(loaded);
+          const prefilledRows: Row[] = [];
+          for (const p of prefill) {
+            const item = initialItems.find((i) => i.id === p.supplyItemId);
+            if (!item) continue;
+            const row = blankRow();
+            row.itemText = item.name;
+            row.supplyItemId = item.id;
+            row.prefilled = true;
+            applyPackDefault(row, byItem.get(item.id) || [], locationId, p.skuId);
+            prefilledRows.push(row);
+          }
+          if (prefilledRows.length > 0) setRows([...prefilledRows, blankRow()]);
+        }
+      } catch (err) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : "Couldn't load your packs.");
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  // Apply prefill once SKUs have loaded.
-  const prefilled = useRef(false);
-  useEffect(() => {
-    if (loading || prefilled.current || !prefill || prefill.length === 0) return;
-    prefilled.current = true;
-    const next: Row[] = [];
-    for (const p of prefill) {
-      const item = items.find((i) => i.id === p.supplyItemId);
-      if (!item) continue;
-      const row = blankRow();
-      row.itemText = item.name;
-      row.supplyItemId = item.id;
-      applyPackDefault(row, item.id, p.skuId);
-      next.push(row);
-    }
-    if (next.length > 0) setRows([...next, blankRow()]);
+    // Runs once on mount: the modal is remounted for each receive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading]);
+  }, []);
 
   useEffect(() => {
     if (!focusAfterRender.current) return;
@@ -169,22 +198,6 @@ export const BulkReceiveModal: React.FC<Props> = ({
     el?.focus();
     focusAfterRender.current = null;
   });
-
-  /** Choose a sensible pack (and price) for an item. Mutates `row`. */
-  function applyPackDefault(row: Row, itemId: string, preferredSkuId?: string) {
-    const list = skusByItem.get(itemId) || [];
-    const stockedHere = list.find((s) => s.stockOnHands?.some((h) => h.stockLocationId === locationId));
-    const chosen = list.find((s) => s.id === preferredSkuId) || stockedHere || list[0];
-    if (chosen) {
-      row.packChoice = chosen.id;
-      row.packSize = "";
-      const price = knownPrice(chosen);
-      if (!row.priceTouched) row.price = price == null ? "" : String(price);
-    } else {
-      row.packChoice = "new";
-      if (!row.priceTouched) row.price = "";
-    }
-  }
 
   const updateRow = (key: string, patch: Partial<Row>, clear: Field[] = []) => {
     setRows((prev) => {
@@ -212,9 +225,10 @@ export const BulkReceiveModal: React.FC<Props> = ({
           itemText: item.name,
           supplyItemId: item.id,
           priceTouched: false,
+          prefilled: false,
           errors: {},
         };
-        applyPackDefault(draft, item.id);
+        applyPackDefault(draft, skusByItem.get(item.id) || [], locationId);
         return draft;
       });
       return isBlank(next[next.length - 1]) ? next : [...next, blankRow()];
@@ -274,7 +288,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
     const payload: StockIntakeRow[] = [];
     let valid = true;
     const checked = rows.map((r) => {
-      if (isBlank(r)) return r;
+      if (!isIncluded(r)) return r;
       const errors: Partial<Record<Field, string>> = {};
       const item = itemById.get(r.supplyItemId);
       const sku = r.packChoice && r.packChoice !== "new" ? skuById.get(r.packChoice) : undefined;
@@ -364,7 +378,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
     }
   };
 
-  const filled = rows.filter((r) => !isBlank(r));
+  const filled = rows.filter(isIncluded);
   const totals = useMemo(() => {
     let packs = 0;
     let cost = 0;
@@ -471,7 +485,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                   itemText: text,
                                   // Editing the text un-picks the item.
                                   ...(r.supplyItemId && itemById.get(r.supplyItemId)?.name !== text
-                                    ? { supplyItemId: "", packChoice: "", packSize: "" }
+                                    ? { supplyItemId: "", packChoice: "", packSize: "", prefilled: false }
                                     : {}),
                                 },
                                 ["item"]
@@ -518,7 +532,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                   min="0"
                                   step="any"
                                   aria-label={`${packSizeLabel(unitCode)}, row ${idx + 1}`}
-                                  placeholder={packSizeLabel(unitCode)}
+                                  placeholder={packSizeShort(unitCode)}
                                   value={r.packSize}
                                   onChange={(e) =>
                                     updateRow(r.key, { packSize: e.target.value }, ["pack"])
@@ -561,7 +575,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                             step="any"
                             inputMode="decimal"
                             aria-label={`Price per pack, row ${idx + 1}`}
-                            placeholder={item && known == null ? "Required" : "$"}
+                            placeholder={item && known == null ? "Price" : "$"}
                             value={r.price}
                             onChange={(e) =>
                               updateRow(r.key, { price: e.target.value, priceTouched: true }, ["price"])
@@ -571,7 +585,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                           />
                           {r.errors.price ? (
                             <span className="bulk-cell-error">{r.errors.price}</span>
-                          ) : item && known == null && !r.errors.price ? (
+                          ) : item && known == null && Number(r.quantity) > 0 && r.price === "" ? (
                             <span className="bulk-cell-note">First purchase: needs a price</span>
                           ) : null}
                         </td>
@@ -661,6 +675,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                   supplyItemId: item.id,
                   packChoice: "new",
                   priceTouched: false,
+                  prefilled: false,
                   errors: {},
                 };
                 return draft;

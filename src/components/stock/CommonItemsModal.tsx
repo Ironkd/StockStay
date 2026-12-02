@@ -123,7 +123,7 @@ export const CommonItemsModal: React.FC<Props> = ({ units, existingItems, onClos
           there’s nothing else to set up now.
         </p>
 
-        <div className="stock-search" style={{ maxWidth: "none" }}>
+        <div className="stock-search is-block">
           <Icon name="search" size={16} />
           <input
             type="search"
@@ -135,7 +135,7 @@ export const CommonItemsModal: React.FC<Props> = ({ units, existingItems, onClos
           />
         </div>
 
-        <div className="common-items-scroll">
+        <div>
           {groups.length === 0 ? (
             <p className="stock-form-note">No common items match “{query}”.</p>
           ) : (

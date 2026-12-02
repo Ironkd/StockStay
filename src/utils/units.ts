@@ -65,6 +65,22 @@ export function packSizeLabel(unitCode?: string): string {
   }
 }
 
+/** Short version of {@link packSizeLabel} for narrow table cells and placeholders. */
+export function packSizeShort(unitCode?: string): string {
+  switch (unitCode) {
+    case "ea":
+    case undefined:
+    case "":
+      return "Items per pack";
+    case "l":
+      return "Litres per pack";
+    case "kg":
+      return "kg per pack";
+    default:
+      return `${unitCode} per pack`;
+  }
+}
+
 export function packSizeHelp(unitCode?: string): string {
   return unitCode === "ea" || !unitCode
     ? "How many items come in one pack you buy? Use 1 if it is sold individually."

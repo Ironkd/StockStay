@@ -233,6 +233,7 @@ export const EditItemModal: React.FC<Props> = ({
   };
 
   const unitLocked = skus.length > 0;
+  const formId = `edit-item-${supplyItem.id}`;
 
   return (
     <>
@@ -243,7 +244,7 @@ export const EditItemModal: React.FC<Props> = ({
         maxWidth="640px"
         busy={busy || packBusy}
       >
-        <form className="inventory-form stacked-form" onSubmit={saveDetails}>
+        <form id={formId} className="inventory-form stacked-form" onSubmit={saveDetails}>
           <div className="stock-form-section">
             <h4 className="stock-section-title">Details</h4>
             <div className="form-grid stock-modal-grid">
@@ -318,26 +319,13 @@ export const EditItemModal: React.FC<Props> = ({
             </div>
           ) : null}
 
-          {error ? (
-            <p className="form-banner error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <div className="form-actions">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy || packBusy}>
-              {busy ? "Saving…" : "Save changes"}
-            </Button>
-          </div>
         </form>
 
         <div className="stock-form-section">
           <h4 className="stock-section-title">Packs you buy</h4>
           <p className="stock-form-note">
             A pack is how this item is purchased, for example a pack of 24. Packs and prices save
-            straight away.
+            as soon as you add or edit them.
           </p>
 
           {skusLoading ? (
@@ -349,7 +337,7 @@ export const EditItemModal: React.FC<Props> = ({
               primaryLabel="Add a pack"
               onPrimary={() => setDraft(emptyDraft())}
             />
-          ) : (
+          ) : sortedSkus.length === 0 ? null : (
             <table className="inventory-table">
               <thead>
                 <tr>
@@ -519,6 +507,20 @@ export const EditItemModal: React.FC<Props> = ({
               ) : null}
             </>
           )}
+        </div>
+
+        {error ? (
+          <p className="form-banner error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="form-actions">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} disabled={busy || packBusy}>
+            {busy ? "Saving…" : "Save changes"}
+          </Button>
         </div>
       </Modal>
 
