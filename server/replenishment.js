@@ -59,7 +59,7 @@ async function resolveSkuAtLocation(teamId, skuId, stockLocationId, queryOptions
     ...queryOptions,
   });
   if (!sku) {
-    throw new ReplenishmentError("SKU not found at this stock location", "NOT_FOUND");
+    throw new ReplenishmentError("That pack isn’t stocked at this location", "NOT_FOUND");
   }
   return sku;
 }
@@ -480,7 +480,7 @@ export async function createReturn({
   });
   if (sku.supplyItemId !== original.supplyItemId) {
     throw new ReplenishmentError(
-      "Return SKU must be for the same supply item as the original line",
+      "The returned pack must be for the same item as the original delivery",
       "VALIDATION"
     );
   }

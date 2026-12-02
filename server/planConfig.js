@@ -94,9 +94,9 @@ export function planLimitErrorBody({ plan, resource, used, max, message }) {
       properties: "properties",
       users: "users",
       stockLocations: "stock locations",
-      supplyItems: "supply items",
-      skus: "SKUs",
-      inventoryItems: "inventory items",
+      supplyItems: "items",
+      skus: "pack types",
+      inventoryItems: "items in stock",
     }[resource] || resource;
 
   return {

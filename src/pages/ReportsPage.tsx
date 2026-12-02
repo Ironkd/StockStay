@@ -12,6 +12,9 @@ import type {
   StockTransaction,
 } from "../types";
 import { Button, EmptyState, SectionHeader } from "../components/ui";
+import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
+import { formatQty } from "../utils/format";
+import { unitWord } from "../utils/units";
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
@@ -83,6 +86,7 @@ function statusFor(onHand: number, reorderPoint: number): LocationOnHandRow["sta
 }
 
 export const ReportsPage: React.FC = () => {
+  const { unitCodeOf } = useSupplyItemUnits();
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [skus, setSkus] = useState<Sku[]>([]);
   const [thresholdsByLocation, setThresholdsByLocation] = useState<
@@ -105,10 +109,15 @@ export const ReportsPage: React.FC = () => {
   const stockRequestIdRef = useRef(0);
   const transactionRequestIdRef = useRef(0);
 
-  useEffect(() => () => {
-    isMountedRef.current = false;
-    stockRequestIdRef.current += 1;
-    transactionRequestIdRef.current += 1;
+  useEffect(() => {
+    // Re-arm on every mount: React StrictMode (dev) mounts, unmounts, then mounts again, and a guard
+    // that is only ever cleared would ignore every response and leave the page "Loading…" forever.
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      stockRequestIdRef.current += 1;
+      transactionRequestIdRef.current += 1;
+    };
   }, []);
 
   const loadStocks = useCallback(() => {
@@ -339,10 +348,11 @@ export const ReportsPage: React.FC = () => {
                   const rows = [
                     [
                       "Location",
-                      "Supply item",
+                      "Item",
                       "Category",
-                      "On hand (base)",
-                      "Reorder point",
+                      "On hand",
+                      "Unit",
+                      "Reorder when below",
                       "Status",
                     ],
                     ...locationOnHandRows.map((r) => [
@@ -350,6 +360,7 @@ export const ReportsPage: React.FC = () => {
                       r.supplyItemName,
                       r.category || "—",
                       r.onHandBase.toFixed(2),
+                      unitWord(unitCodeOf(r.supplyItemId), 2),
                       r.reorderPoint.toFixed(2),
                       r.status,
                     ]),
@@ -419,10 +430,10 @@ export const ReportsPage: React.FC = () => {
               <thead>
                 <tr>
                   <th>Location</th>
-                  <th>Supply item</th>
+                  <th>Item</th>
                   <th>Category</th>
-                  <th>On hand (base)</th>
-                  <th>Reorder point</th>
+                  <th>On hand</th>
+                  <th>Reorder when below</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -432,8 +443,14 @@ export const ReportsPage: React.FC = () => {
                     <td>{r.locationName}</td>
                     <td>{r.supplyItemName}</td>
                     <td>{r.category || "—"}</td>
-                    <td>{r.onHandBase.toFixed(2)}</td>
-                    <td>{r.reorderPoint.toFixed(2)}</td>
+                    <td>
+                      {formatQty(r.onHandBase, 2)} {unitWord(unitCodeOf(r.supplyItemId), r.onHandBase)}
+                    </td>
+                    <td>
+                      {r.reorderPoint > 0
+                        ? `${formatQty(r.reorderPoint, 2)} ${unitWord(unitCodeOf(r.supplyItemId), r.reorderPoint)}`
+                        : "—"}
+                    </td>
                     <td>
                       <span
                         className={

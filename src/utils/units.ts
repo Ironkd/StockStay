@@ -141,3 +141,13 @@ export function sameBrand(a?: string | null, b?: string | null): boolean {
   const norm = (x?: string | null) => (x ?? "").trim().replace(/\s+/g, " ").toLowerCase();
   return norm(a) === norm(b);
 }
+
+/**
+ * What the quantity in a receive row counts, in words: "packs of 24", "2,250 ml packs", or "singles".
+ * Tells people whether "12" means twelve single bottles or twelve cases.
+ */
+export function packNoun(packSize: number | null, unitCode?: string): string {
+  if (packSize == null || !(packSize > 0)) return "packs";
+  if (isMeasured(unitCode)) return `${fmt(packSize)} ${unitCode} packs`;
+  return packSize === 1 ? "singles" : `packs of ${fmt(packSize)}`;
+}

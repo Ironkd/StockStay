@@ -302,12 +302,12 @@ export const HomePage: React.FC = () => {
               type="button"
               className="stat-card danger clickable-stat-card"
               onClick={() => navigate("/stock?receive=1")}
-              aria-label="Receive stock because there are no packs on hand"
+              aria-label="Receive stock because nothing is in stock yet"
             >
               <div className="stat-icon"><Icon name="stock" size={26} /></div>
               <div className="stat-content">
                 <div className="stat-value">0</div>
-                <div className="stat-label">No Packs On Hand — Receive Stock</div>
+                <div className="stat-label">Nothing in stock yet. Receive some</div>
               </div>
             </button>
           )}

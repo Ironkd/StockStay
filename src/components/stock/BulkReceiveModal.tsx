@@ -13,7 +13,7 @@ import { Button, Combobox, ConfirmDialog, Icon, Modal } from "../ui";
 import type { ComboboxOption } from "../ui";
 import { AddSupplyItemModal } from "./AddSupplyItemModal";
 import { formatCurrency, formatQty } from "../../utils/format";
-import { isMeasured, packLabel, packTotal, sameBrand } from "../../utils/units";
+import { isMeasured, packLabel, packNoun, packTotal, sameBrand } from "../../utils/units";
 import { PackContentsField } from "./PackContentsField";
 
 type Field = "item" | "pack" | "quantity" | "price";
@@ -324,7 +324,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
         }
       }
       const qty = Number(r.quantity);
-      if (!(qty > 0)) errors.quantity = "Enter how many packs.";
+      if (!(qty > 0)) errors.quantity = "Enter how many you bought.";
       const priceBlank = r.price.trim() === "";
       if (!priceBlank && !(Number(r.price) >= 0)) errors.price = "Must be 0 or more.";
       if (priceBlank && item && !(sku && knownPrice(sku) != null)) {
@@ -491,7 +491,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                   <tr>
                     <th style={{ width: "26%" }}>Item</th>
                     <th style={{ width: "26%" }}>Pack</th>
-                    <th style={{ width: "13%" }}>Packs received</th>
+                    <th style={{ width: "13%" }}>How many bought</th>
                     <th style={{ width: "15%" }}>Price per pack</th>
                     <th className="is-total" style={{ width: "12%" }}>
                       Total
@@ -608,14 +608,14 @@ export const BulkReceiveModal: React.FC<Props> = ({
                             <span className="bulk-cell-note">Choose an item first</span>
                           )}
                         </td>
-                        <td className="cell-qty" data-label="Packs received">
+                        <td className="cell-qty" data-label="How many bought">
                           <input
                             data-grid-input
                             type="number"
                             min="0"
                             step="any"
                             inputMode="decimal"
-                            aria-label={`Packs received, row ${idx + 1}`}
+                            aria-label={`How many bought, row ${idx + 1}`}
                             value={r.quantity}
                             onChange={(e) => updateRow(r.key, { quantity: e.target.value }, ["quantity"])}
                             aria-invalid={r.errors.quantity ? true : undefined}
@@ -623,6 +623,13 @@ export const BulkReceiveModal: React.FC<Props> = ({
                           />
                           {r.errors.quantity ? (
                             <span className="bulk-cell-error">{r.errors.quantity}</span>
+                          ) : item ? (
+                            <span className="bulk-cell-note">
+                              {packNoun(
+                                sku ? Number(sku.packSize) : packTotal(unitCode, r.packSize, r.packEach),
+                                unitCode
+                              )}
+                            </span>
                           ) : null}
                         </td>
                         <td className="cell-price" data-label="Price per pack">

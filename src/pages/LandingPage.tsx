@@ -238,7 +238,7 @@ export const LandingPage: React.FC = () => {
                   "1 property",
                   "1 user (just you)",
                   "Inventory tracking",
-                  "Up to 30 inventory items",
+                  "Up to 10 items",
                   "No credit card required",
                 ]).map((line) => (
                   <li key={line}><Icon name="check" size={14} /> {line}</li>

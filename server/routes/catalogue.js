@@ -464,7 +464,7 @@ app.get("/api/skus", authenticateToken, requireCatalogueRead, async (req, res) =
     res.json(skus);
   } catch (error) {
     console.error("Error fetching SKUs:", error);
-    res.status(500).json({ message: "Error fetching SKUs" });
+    res.status(500).json({ message: "Error fetching packs" });
   }
 });
 
@@ -553,10 +553,10 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     res.status(201).json(sku);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A SKU with this name already exists." });
+      return res.status(409).json({ message: "A pack with this name already exists." });
     }
     console.error("Error creating SKU:", error);
-    res.status(500).json({ message: "Error creating SKU" });
+    res.status(500).json({ message: "Error creating pack" });
   }
 });
 
@@ -564,12 +564,12 @@ app.get("/api/skus/:id", authenticateToken, requireCatalogueRead, async (req, re
   try {
     const sku = await skuOps.findById(req.params.id);
     if (!sku || sku.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "SKU not found." });
+      return res.status(404).json({ message: "Pack not found." });
     }
     res.json(sku);
   } catch (error) {
     console.error("Error fetching SKU:", error);
-    res.status(500).json({ message: "Error fetching SKU" });
+    res.status(500).json({ message: "Error fetching pack" });
   }
 });
 
@@ -577,7 +577,7 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
   try {
     const existing = await skuOps.findById(req.params.id);
     if (!existing || existing.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "SKU not found." });
+      return res.status(404).json({ message: "Pack not found." });
     }
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) {
@@ -674,10 +674,10 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
     res.json(updated);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A SKU with this name already exists." });
+      return res.status(409).json({ message: "A pack with this name already exists." });
     }
     console.error("Error updating SKU:", error);
-    res.status(500).json({ message: "Error updating SKU" });
+    res.status(500).json({ message: "Error updating pack" });
   }
 });
 
@@ -685,7 +685,7 @@ app.post("/api/skus/:id/stock-locations/:locationId", authenticateToken, require
   try {
     const sku = await skuOps.findById(req.params.id);
     if (!sku || sku.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "SKU not found." });
+      return res.status(404).json({ message: "Pack not found." });
     }
     const location = await stockLocationOps.findById(req.params.locationId);
     if (!location || location.teamId !== req.currentUser.teamId || location.archivedAt) {
@@ -696,7 +696,7 @@ app.post("/api/skus/:id/stock-locations/:locationId", authenticateToken, require
     res.status(201).json(updated);
   } catch (error) {
     console.error("Error stocking SKU at location:", error);
-    res.status(500).json({ message: "Error stocking SKU at location" });
+    res.status(500).json({ message: "Error stocking pack at location" });
   }
 });
 

@@ -86,7 +86,7 @@ describe("BulkReceiveModal", () => {
     await waitForGrid();
 
     expect(screen.getByLabelText("Price per pack, row 1")).toHaveValue(2.5);
-    await user.type(screen.getByLabelText("Packs received, row 1"), "3");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "3");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledOnce());
@@ -107,7 +107,7 @@ describe("BulkReceiveModal", () => {
     await user.type(screen.getByLabelText("Item, row 1"), "ble");
     await user.click(await screen.findByRole("option", { name: /Bleach/ }));
 
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     expect(receiveMock).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe("BulkReceiveModal", () => {
     await user.click(await screen.findByRole("option", { name: /Sponges/ }));
     await user.selectOptions(screen.getByLabelText("Pack, row 1"), "new");
     await user.type(screen.getByLabelText(/Items in each pack, row 1/), "10");
-    await user.type(screen.getByLabelText("Packs received, row 1"), "1");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "1");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     expect(receiveMock).not.toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe("BulkReceiveModal", () => {
     renderModal({ prefill: [{ supplyItemId: "item-1" }, { supplyItemId: "item-2" }] });
     await waitForGrid();
 
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     expect(screen.getByRole("button", { name: "Receive stock" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
@@ -172,11 +172,11 @@ describe("BulkReceiveModal", () => {
     renderModal({ prefill: [{ supplyItemId: "item-1" }] });
     await waitForGrid();
 
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     expect(await screen.findByText("Price must be zero or more.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Packs received, row 1")).toHaveValue(2);
+    expect(screen.getByLabelText("How many bought, row 1")).toHaveValue(2);
   });
 
   it("explains plan limits with a link to plans", async () => {
@@ -189,7 +189,7 @@ describe("BulkReceiveModal", () => {
     renderModal({ prefill: [{ supplyItemId: "item-1" }] });
     await waitForGrid();
 
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     expect(await screen.findByText(/limit reached/)).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe("BulkReceiveModal", () => {
     const { onClose } = renderModal({ prefill: [{ supplyItemId: "item-1" }] });
     await waitForGrid();
 
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("Discard these rows?")).toBeInTheDocument();
@@ -246,7 +246,7 @@ describe("BulkReceiveModal", () => {
     await user.selectOptions(screen.getByLabelText("Pack, row 1"), "new");
     await user.type(screen.getByLabelText(/Items in each pack, row 1/), "10");
     await user.type(screen.getByLabelText("Brand or product, row 1"), "Scotch-Brite");
-    await user.type(screen.getByLabelText("Packs received, row 1"), "1");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "1");
     await user.type(screen.getByLabelText("Price per pack, row 1"), "4");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
@@ -268,7 +268,7 @@ describe("BulkReceiveModal", () => {
     await user.selectOptions(screen.getByLabelText("Pack, row 1"), "new");
     await user.type(screen.getByLabelText(/Items in each pack, row 1/), "10");
     await user.type(screen.getByLabelText("Brand or product, row 1"), "scotch-brite");
-    await user.type(screen.getByLabelText("Packs received, row 1"), "1");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "1");
     await user.type(screen.getByLabelText("Price per pack, row 1"), "4");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
@@ -296,7 +296,7 @@ describe("BulkReceiveModal", () => {
     renderModal({ prefill: [{ supplyItemId: "item-1" }] });
     await waitForGrid();
     await user.type(screen.getByLabelText(/Bought from/), "Costco");
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledOnce());
@@ -317,7 +317,7 @@ describe("BulkReceiveModal", () => {
     await user.type(screen.getByLabelText("Size of each container in ml, row 1"), "750");
     expect(screen.getByText("3 × 750 ml = 2,250 ml per pack")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.type(screen.getByLabelText("Price per pack, row 1"), "9");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
@@ -337,5 +337,21 @@ describe("BulkReceiveModal", () => {
     await user.selectOptions(screen.getByLabelText("Pack, row 1"), "new");
     expect(screen.getByLabelText("Items in each pack, row 1")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Size of each container/)).not.toBeInTheDocument();
+  });
+
+  it("says what the quantity counts, so 12 singles aren't mistaken for 12 cases", async () => {
+    const user = userEvent.setup();
+    getAllSkusMock.mockResolvedValue([
+      spongeSku,
+      { ...spongeSku, id: "sku-single", brand: "Loose", packSize: "1", stockOnHands: [] },
+    ]);
+    renderModal({ prefill: [{ supplyItemId: "item-1" }] });
+    await waitForGrid();
+
+    // Default pack is the one stocked here: a pack of 10.
+    expect(screen.getByText("packs of 10")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Pack, row 1"), "sku-single");
+    expect(screen.getByText("singles")).toBeInTheDocument();
+    expect(screen.queryByText("Packs received")).not.toBeInTheDocument();
   });
 });

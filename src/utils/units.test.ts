@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   countingModeForCode,
   describePack,
+  packNoun,
   isMeasured,
   packTotal,
   packLabel,
@@ -111,5 +112,15 @@ describe("pack contents", () => {
     expect(describePack(24, "ea")).toBe("pack of 24");
     expect(describePack(1)).toBe("single");
     expect(packLabel({ brand: "Method", packSize: "750" }, "ml")).toBe("Method · 750 ml pack");
+  });
+});
+
+describe("packNoun", () => {
+  it("names what a received quantity counts", () => {
+    expect(packNoun(24, "ea")).toBe("packs of 24");
+    expect(packNoun(1, "ea")).toBe("singles");
+    expect(packNoun(2250, "ml")).toBe("2,250 ml packs");
+    expect(packNoun(null, "ea")).toBe("packs");
+    expect(packNoun(0)).toBe("packs");
   });
 });

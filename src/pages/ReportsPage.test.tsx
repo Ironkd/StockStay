@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { StrictMode } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReportsPage } from "./ReportsPage";
@@ -14,6 +15,7 @@ const getAllLocationsMock = vi.fn();
 const getAllSkusMock = vi.fn();
 const getAllTransactionsMock = vi.fn();
 const apiRequestMock = vi.fn();
+const getSupplyItemsMock = vi.fn(async () => []);
 
 vi.mock("../config/api", () => ({
   apiRequest: (...args: unknown[]) => apiRequestMock(...args),
@@ -26,6 +28,7 @@ vi.mock("../services/catalogueApi", () => ({
   stockTransactionsApi: {
     getAll: (...args: unknown[]) => getAllTransactionsMock(...args),
   },
+  supplyItemsApi: { getAll: (...args: unknown[]) => getSupplyItemsMock(...(args as [])) },
 }));
 
 vi.mock("../services/stockLocationsApi", () => ({
@@ -177,5 +180,47 @@ describe("ReportsPage", () => {
       expect(within(getTransactionTable()).getByText("Adjustment")).toBeInTheDocument()
     );
     expect(within(getTransactionTable()).queryByText("Receipt")).not.toBeInTheDocument();
+  });
+
+  it("labels the stock table in plain words with units, not 'base' quantities", async () => {
+    getAllTransactionsMock.mockResolvedValue([]);
+    getSupplyItemsMock.mockResolvedValue([
+      { id: "item-1", name: "Paper Towels", baseUnit: { code: "ea" } },
+    ] as never);
+    getAllSkusMock.mockResolvedValue([
+      {
+        ...defaultSku,
+        stockOnHands: [
+          { id: "soh-1", skuId: "sku-1", stockLocationId: "location-1", quantity: "3" },
+        ],
+      },
+    ]);
+    apiRequestMock.mockResolvedValue([{ ...defaultThreshold, reorderPoint: "5", onHandBase: "3" }]);
+
+    render(<ReportsPage />);
+    const heading = await screen.findByRole("heading", { name: /location stock on hand/i });
+    const table = within(heading.closest("section") as HTMLElement).getByRole("table");
+
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Location", "Item", "Category", "On hand", "Reorder when below", "Status"]);
+    expect(table.textContent).not.toMatch(/base|Reorder point|Supply item/);
+
+    const row = (await within(table).findByText("Paper Towels")).closest("tr") as HTMLElement;
+    await waitFor(() => expect(row).toHaveTextContent("3 items"));
+    expect(row).toHaveTextContent("5 items");
+    expect(row).toHaveTextContent("Low stock");
+  });
+
+  it("still loads under React StrictMode (dev double-mount), instead of staying on 'Loading…'", async () => {
+    getAllTransactionsMock.mockResolvedValue([createTransaction("tx-1", "receipt")]);
+    render(
+      <StrictMode>
+        <ReportsPage />
+      </StrictMode>
+    );
+    const heading = await screen.findByRole("heading", { name: /recent stock transactions/i });
+    const table = within(heading.closest("section") as HTMLElement).getByRole("table");
+    expect(await within(table).findByText("Receipt")).toBeInTheDocument();
+    expect(screen.queryByText("Loading location stock…")).not.toBeInTheDocument();
   });
 });
