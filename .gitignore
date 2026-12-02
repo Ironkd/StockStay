@@ -23,3 +23,6 @@ build/
 # Logs and OS
 *.log
 .DS_Store
+
+# Vercel CLI link metadata
+.vercel
