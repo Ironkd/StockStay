@@ -51,6 +51,21 @@ function clearSessionAndRedirectToLogin() {
 }
 
 // Base fetch wrapper with error handling, AbortSignal support, and short-TTL GET dedup
+/** Error from a non-2xx API response; keeps the parsed body (e.g. `code`, per-row `rows`). */
+export class ApiError extends Error {
+  status: number;
+  body: Record<string, unknown>;
+  constructor(message: string, status: number, body: Record<string, unknown> = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+  get code(): string | undefined {
+    return typeof this.body.code === "string" ? this.body.code : undefined;
+  }
+}
+
 export const apiRequest = async <T>(
   endpoint: string,
   options: RequestInit = {}
@@ -110,7 +125,11 @@ export const apiRequest = async <T>(
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: "An error occurred" }));
-      throw new Error(error.message || `HTTP error! status: ${response.status}`);
+      throw new ApiError(
+        error.message || `HTTP error! status: ${response.status}`,
+        response.status,
+        error
+      );
     }
 
     return response.json();

@@ -315,8 +315,9 @@ export type Sku = {
   name: string;
   supplier: string | null;
   packSize: string;
-  purchasePrice: string;
-  unitRate: string;
+  /** null until the SKU's first receipt (or until a price is set). */
+  purchasePrice: string | null;
+  unitRate: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -334,7 +335,31 @@ export type SkuFormValues = {
   stockLocationId?: string;
   supplier?: string | null;
   packSize: number | string;
-  purchasePrice: number | string;
+  /** Optional: a price is only required when stock is received. */
+  purchasePrice?: number | string | null;
+};
+
+/** One row of a bulk receive. Target an existing SKU, or an item + pack size (SKU is created if needed). */
+export type StockIntakeRow = {
+  skuId?: string;
+  supplyItemId?: string;
+  packSize?: number | string;
+  supplier?: string;
+  quantity: number | string;
+  purchasePrice?: number | string;
+};
+
+export type StockIntakeRowError = { index: number; field: string; message: string };
+
+export type StockIntakeResult = {
+  postingId: string;
+  received: number;
+  createdSkus: number;
+};
+
+export type SupplyItemBulkResult = {
+  created: SupplyItem[];
+  skipped: { name: string; reason: string }[];
 };
 
 /** Ledger (Appendix A #4) */

@@ -1,0 +1,541 @@
+import React, { useEffect, useMemo, useState } from "react";
+import type { LocationSupplyThreshold, Sku, SupplyItem, UnitOfMeasure } from "../../types";
+import {
+  locationSupplyThresholdsApi,
+  skusApi,
+  supplyItemsApi,
+} from "../../services/catalogueApi";
+import { Button, ConfirmDialog, EmptyState, FormField, Modal } from "../ui";
+import { CategoryCombobox } from "./CategoryCombobox";
+import { CountingField } from "./CountingField";
+import { formatCurrency } from "../../utils/format";
+import { describePack, packSizeHelp, packSizeLabel } from "../../utils/units";
+
+type PackDraft = {
+  id?: string;
+  /** Empty = generated from the item name and pack size. */
+  name: string;
+  packSize: string;
+  single: boolean;
+  purchasePrice: string;
+  supplier: string;
+};
+
+type Props = {
+  supplyItem: SupplyItem;
+  units: UnitOfMeasure[];
+  /** All supply items, used for category suggestions. */
+  existingItems: SupplyItem[];
+  /** When set, show and save location-specific reorder thresholds. */
+  locationId?: string | null;
+  locationName?: string | null;
+  existingThreshold?: LocationSupplyThreshold | null;
+  /** Open with the "add a pack" form already showing. */
+  startWithNewPack?: boolean;
+  onClose: () => void;
+  /** Called after any change is saved so the page can refresh behind the modal. */
+  onSaved: () => void | Promise<void>;
+};
+
+function emptyDraft(): PackDraft {
+  return { name: "", packSize: "", single: false, purchasePrice: "", supplier: "" };
+}
+
+export const EditItemModal: React.FC<Props> = ({
+  supplyItem,
+  units,
+  existingItems,
+  locationId,
+  locationName,
+  existingThreshold,
+  startWithNewPack = false,
+  onClose,
+  onSaved,
+}) => {
+  const [name, setName] = useState(supplyItem.name);
+  const [category, setCategory] = useState(supplyItem.category || "");
+  const [unitId, setUnitId] = useState(supplyItem.baseUnitId);
+  const [reorderPoint, setReorderPoint] = useState(
+    existingThreshold ? String(Number(existingThreshold.reorderPoint)) : ""
+  );
+  const [reorderQuantity, setReorderQuantity] = useState(
+    existingThreshold ? String(Number(existingThreshold.reorderQuantity)) : ""
+  );
+
+  const [skus, setSkus] = useState<Sku[]>([]);
+  const [skusLoading, setSkusLoading] = useState(true);
+  const [draft, setDraft] = useState<PackDraft | null>(startWithNewPack ? emptyDraft() : null);
+  const [archiving, setArchiving] = useState<Sku | null>(null);
+
+  const [busy, setBusy] = useState(false);
+  const [packBusy, setPackBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [packError, setPackError] = useState("");
+
+  const unitCode =
+    units.find((u) => u.id === unitId)?.code || supplyItem.baseUnit?.code || undefined;
+  const categories = useMemo(
+    () => existingItems.map((i) => i.category).filter(Boolean),
+    [existingItems]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    skusApi
+      .getAll({ supplyItemId: supplyItem.id })
+      .then((rows) => {
+        if (!cancelled) setSkus(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) setPackError(err instanceof Error ? err.message : "Couldn't load packs.");
+      })
+      .finally(() => {
+        if (!cancelled) setSkusLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [supplyItem.id]);
+
+  const sortedSkus = useMemo(
+    () => [...skus].sort((a, b) => Number(a.packSize) - Number(b.packSize)),
+    [skus]
+  );
+
+  const reloadSkus = async () => {
+    const rows = await skusApi.getAll({ supplyItemId: supplyItem.id });
+    setSkus(rows);
+    await onSaved();
+  };
+
+  const saveDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError("Give the item a name.");
+      return;
+    }
+    const trimmed = name.trim().toLowerCase();
+    if (existingItems.some((i) => i.id !== supplyItem.id && i.name.trim().toLowerCase() === trimmed)) {
+      setError(`You already have an item called “${name.trim()}”.`);
+      return;
+    }
+    let point = 0;
+    let qty = 0;
+    if (locationId) {
+      point = Number(reorderPoint === "" ? 0 : reorderPoint);
+      qty = Number(reorderQuantity === "" ? 0 : reorderQuantity);
+      if (!Number.isFinite(point) || point < 0) {
+        setError("“Reorder when below” must be zero or more.");
+        return;
+      }
+      if (!Number.isFinite(qty) || qty < 0) {
+        setError("“Suggested order amount” must be zero or more.");
+        return;
+      }
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await supplyItemsApi.update(supplyItem.id, {
+        name: name.trim(),
+        category: category.trim(),
+        baseUnitId: unitId,
+      });
+      if (locationId) {
+        await locationSupplyThresholdsApi.upsert(locationId, {
+          supplyItemId: supplyItem.id,
+          reorderPoint: point,
+          reorderQuantity: qty,
+        });
+      }
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openEditPack = (sku: Sku) => {
+    setPackError("");
+    setDraft({
+      id: sku.id,
+      name: sku.name,
+      packSize: String(Number(sku.packSize)),
+      single: Number(sku.packSize) === 1,
+      purchasePrice: sku.purchasePrice == null ? "" : String(Number(sku.purchasePrice)),
+      supplier: sku.supplier || "",
+    });
+  };
+
+  const savePack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    const size = draft.single ? 1 : Number(draft.packSize);
+    if (!(size > 0) || Number.isNaN(size)) {
+      setPackError("Enter how many items are in each pack (or tick “Sold individually”).");
+      return;
+    }
+    if (draft.purchasePrice !== "" && !(Number(draft.purchasePrice) >= 0)) {
+      setPackError("Price must be zero or more, or leave it blank.");
+      return;
+    }
+    if (skus.some((s) => s.id !== draft.id && Number(s.packSize) === size)) {
+      setPackError(`You already have a ${describePack(size)} of this item.`);
+      return;
+    }
+    const packName = draft.name.trim() || `${supplyItem.name} (${describePack(size)})`;
+    setPackBusy(true);
+    setPackError("");
+    try {
+      if (draft.id) {
+        await skusApi.update(draft.id, {
+          name: packName,
+          supplier: draft.supplier.trim() || null,
+          packSize: size,
+          // Blank clears the price back to "not priced yet".
+          purchasePrice: draft.purchasePrice === "" ? null : Number(draft.purchasePrice),
+        });
+      } else {
+        await skusApi.create({
+          name: packName,
+          supplyItemId: supplyItem.id,
+          stockLocationId: locationId || undefined,
+          supplier: draft.supplier.trim() || null,
+          packSize: size,
+          purchasePrice: draft.purchasePrice === "" ? undefined : Number(draft.purchasePrice),
+        });
+      }
+      setDraft(null);
+      await reloadSkus();
+    } catch (err) {
+      setPackError(err instanceof Error ? err.message : "Couldn't save this pack.");
+    } finally {
+      setPackBusy(false);
+    }
+  };
+
+  const archivePack = async () => {
+    if (!archiving) return;
+    setPackBusy(true);
+    setPackError("");
+    try {
+      await skusApi.update(archiving.id, { archived: true });
+      setArchiving(null);
+      await reloadSkus();
+    } catch (err) {
+      setPackError(err instanceof Error ? err.message : "Couldn't archive this pack.");
+      setArchiving(null);
+    } finally {
+      setPackBusy(false);
+    }
+  };
+
+  const unitLocked = skus.length > 0;
+
+  return (
+    <>
+      <Modal
+        open
+        onClose={onClose}
+        title={`Edit ${supplyItem.name}`}
+        maxWidth="640px"
+        busy={busy || packBusy}
+      >
+        <form className="inventory-form stacked-form" onSubmit={saveDetails}>
+          <div className="stock-form-section">
+            <h4 className="stock-section-title">Details</h4>
+            <div className="form-grid stock-modal-grid">
+              <FormField label="Name" required>
+                {(inputProps) => (
+                  <input
+                    {...inputProps}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    disabled={busy}
+                  />
+                )}
+              </FormField>
+              <FormField label="Category">
+                {(inputProps) => (
+                  <CategoryCombobox
+                    {...inputProps}
+                    value={category}
+                    onChange={setCategory}
+                    existingCategories={categories}
+                    disabled={busy}
+                  />
+                )}
+              </FormField>
+            </div>
+            <CountingField
+              units={units}
+              unitId={unitId}
+              onChange={setUnitId}
+              disabled={busy || unitLocked}
+              lockedHint="Remove this item’s packs first if you need to change how it’s counted."
+            />
+          </div>
+
+          {locationId ? (
+            <div className="stock-form-section">
+              <h4 className="stock-section-title">Reorder at {locationName || "this location"}</h4>
+              <div className="form-grid stock-modal-grid">
+                <FormField label="Reorder when below">
+                  {(inputProps) => (
+                    <input
+                      {...inputProps}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={reorderPoint}
+                      onChange={(e) => setReorderPoint(e.target.value)}
+                      placeholder="0 (no alert)"
+                      disabled={busy}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Suggested order amount">
+                  {(inputProps) => (
+                    <input
+                      {...inputProps}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={reorderQuantity}
+                      onChange={(e) => setReorderQuantity(e.target.value)}
+                      placeholder="0"
+                      disabled={busy}
+                    />
+                  )}
+                </FormField>
+              </div>
+              <p className="stock-form-note">
+                Both in {unitCode === "ea" || !unitCode ? "items" : unitCode}. You’ll see a “Low”
+                tag when stock drops below the first number.
+              </p>
+            </div>
+          ) : null}
+
+          {error ? (
+            <p className="form-banner error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="form-actions">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || packBusy}>
+              {busy ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </form>
+
+        <div className="stock-form-section">
+          <h4 className="stock-section-title">Packs you buy</h4>
+          <p className="stock-form-note">
+            A pack is how this item is purchased, for example a pack of 24. Packs and prices save
+            straight away.
+          </p>
+
+          {skusLoading ? (
+            <p className="stock-form-note">Loading packs…</p>
+          ) : sortedSkus.length === 0 && !draft ? (
+            <EmptyState
+              title="No packs yet"
+              body="You can add one now, or just receive stock and we’ll set it up for you."
+              primaryLabel="Add a pack"
+              onPrimary={() => setDraft(emptyDraft())}
+            />
+          ) : (
+            <table className="inventory-table">
+              <thead>
+                <tr>
+                  <th>Pack</th>
+                  <th>Price</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedSkus.map((sku) => (
+                  <tr key={sku.id}>
+                    <td>
+                      {describePack(Number(sku.packSize))}
+                      <div className="checklist-label-meta">
+                        {sku.name}
+                        {sku.supplier ? ` · ${sku.supplier}` : ""}
+                      </div>
+                    </td>
+                    <td>
+                      {sku.purchasePrice == null ? (
+                        <span className="stock-no-price">No price yet</span>
+                      ) : (
+                        formatCurrency(sku.purchasePrice)
+                      )}
+                    </td>
+                    <td>
+                      <div className="section-header-actions">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openEditPack(sku)}
+                          disabled={packBusy}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setArchiving(sku)}
+                          disabled={packBusy}
+                        >
+                          Archive
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {draft ? (
+            <form className="inventory-form stacked-form" onSubmit={savePack}>
+              <h4 className="stock-section-title">{draft.id ? "Edit pack" : "New pack"}</h4>
+              <div className="form-grid stock-modal-grid">
+                <FormField label={packSizeLabel(unitCode)} required>
+                  {(inputProps) => (
+                    <input
+                      {...inputProps}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={draft.single ? "1" : draft.packSize}
+                      onChange={(e) => setDraft({ ...draft, packSize: e.target.value })}
+                      disabled={packBusy || draft.single}
+                      autoFocus
+                    />
+                  )}
+                </FormField>
+                <FormField label="Price per pack">
+                  {(inputProps) => (
+                    <input
+                      {...inputProps}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={draft.purchasePrice}
+                      onChange={(e) => setDraft({ ...draft, purchasePrice: e.target.value })}
+                      placeholder="Optional"
+                      disabled={packBusy}
+                    />
+                  )}
+                </FormField>
+              </div>
+              <label className="stock-toggle">
+                <input
+                  type="checkbox"
+                  checked={draft.single}
+                  onChange={(e) => setDraft({ ...draft, single: e.target.checked })}
+                  disabled={packBusy}
+                />
+                Sold individually (a pack of 1)
+              </label>
+              <p className="stock-form-note">
+                {packSizeHelp(unitCode)} You can leave the price blank and enter it when you receive
+                stock.
+              </p>
+              <div className="form-grid stock-modal-grid">
+                <FormField label="Supplier">
+                  {(inputProps) => (
+                    <input
+                      {...inputProps}
+                      value={draft.supplier}
+                      onChange={(e) => setDraft({ ...draft, supplier: e.target.value })}
+                      placeholder="Optional"
+                      disabled={packBusy}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Pack name">
+                  {(inputProps) => (
+                    <input
+                      {...inputProps}
+                      value={draft.name}
+                      onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                      placeholder="Automatic"
+                      disabled={packBusy}
+                    />
+                  )}
+                </FormField>
+              </div>
+              {packError ? (
+                <p className="form-banner error" role="alert">
+                  {packError}
+                </p>
+              ) : null}
+              <div className="form-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setDraft(null);
+                    setPackError("");
+                  }}
+                  disabled={packBusy}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={packBusy}>
+                  {packBusy ? "Saving…" : draft.id ? "Save pack" : "Add pack"}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {packError ? (
+                <p className="form-banner error" role="alert">
+                  {packError}
+                </p>
+              ) : null}
+              {sortedSkus.length > 0 ? (
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setPackError("");
+                      setDraft(emptyDraft());
+                    }}
+                  >
+                    Add a pack
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(archiving)}
+        title="Archive this pack?"
+        message={
+          archiving
+            ? `“${archiving.name}” will be hidden. Existing stock history is kept.`
+            : ""
+        }
+        confirmLabel="Archive"
+        danger
+        busy={packBusy}
+        onConfirm={() => void archivePack()}
+        onCancel={() => setArchiving(null)}
+      />
+    </>
+  );
+};

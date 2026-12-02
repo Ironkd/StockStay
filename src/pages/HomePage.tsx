@@ -254,7 +254,7 @@ export const HomePage: React.FC = () => {
               <Link to="/stock">Add stock location</Link>
             </li>
             <li>
-              <Link to="/stock">Receive stock</Link>
+              <Link to="/stock?receive=1">Receive stock</Link>
             </li>
             <li>
               <Link to="/clients">Add client</Link>
@@ -301,7 +301,7 @@ export const HomePage: React.FC = () => {
             <button
               type="button"
               className="stat-card danger clickable-stat-card"
-              onClick={() => navigate("/stock")}
+              onClick={() => navigate("/stock?receive=1")}
               aria-label="Receive stock because there are no packs on hand"
             >
               <div className="stat-icon"><Icon name="stock" size={26} /></div>

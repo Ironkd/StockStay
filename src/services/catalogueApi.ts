@@ -10,6 +10,9 @@ import type {
   StockTransaction,
   LedgerPostResult,
   UnitOfMeasure,
+  StockIntakeRow,
+  StockIntakeResult,
+  SupplyItemBulkResult,
 } from "../types";
 
 /** Units of measure for supply items (also exported from stockLocationsApi as unitsOfMeasureApi). */
@@ -35,6 +38,16 @@ export const supplyItemsApi = {
     return apiRequest<SupplyItem>("/supply-items", {
       method: "POST",
       body: JSON.stringify(values),
+    });
+  },
+
+  /** Add several items at once (e.g. from the common-items picker). Existing names are skipped. */
+  createBulk: async (
+    items: { name: string; category?: string; baseUnitId: string }[]
+  ): Promise<SupplyItemBulkResult> => {
+    return apiRequest<SupplyItemBulkResult>("/supply-items/bulk", {
+      method: "POST",
+      body: JSON.stringify({ items }),
     });
   },
 
@@ -119,6 +132,20 @@ export const skusApi = {
     }
   ): Promise<LedgerPostResult> => {
     return apiRequest<LedgerPostResult>(`/skus/${id}/adjust`, {
+      method: "POST",
+      body: JSON.stringify(values),
+    });
+  },
+};
+
+export const stockIntakeApi = {
+  /** Receive many rows at once. All-or-nothing; rejects with an ApiError carrying per-row errors. */
+  receive: async (values: {
+    stockLocationId: string;
+    purchasedAt?: string;
+    rows: StockIntakeRow[];
+  }): Promise<StockIntakeResult> => {
+    return apiRequest<StockIntakeResult>("/stock-intake", {
       method: "POST",
       body: JSON.stringify(values),
     });
