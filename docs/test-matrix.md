@@ -30,6 +30,8 @@ Frontend: `npm test -- --run` from repo root.
 | E2-10 | covered | `e2-catalogue.test.js` |
 | E2-11 | covered | `e2-catalogue.test.js` archive |
 | E2-12 | covered | `e2-catalogue.test.js` low-stock |
+| E2-13 | covered | `server/tests/api/stock-ux-overhaul.test.js` (bulk supply items: dedupe, plan limit); `src/data/commonSupplyItems.test.ts`; `LocationStockView.test.tsx` (empty-state flow) |
+| E2-14 | covered | `stock-ux-overhaul.test.js` (category canonicalisation); `src/components/ui/Combobox.test.tsx`; `src/utils/units.test.ts` (`buildCategoryOptions`) |
 | E3-1 | covered | `e3-e5-stock-flow.test.js` |
 | E3-2 | covered | `e3-e5-stock-flow.test.js` |
 | E3-3 | covered | via unbilled + property flows in E5/E6 |
@@ -45,6 +47,8 @@ Frontend: `npm test -- --run` from repo root.
 | E4-6 | todo | locale units |
 | E4-7 | covered | `security-tenancy.test.js` + `e4-e5-flow.test.js` (`allowedPropertyIds` server-side) |
 | E4-8 | covered | `e4-e5-flow.test.js` SKU cap |
+| E4-9 | covered | `stock-ux-overhaul.test.js` (`/api/stock-intake`: SKU reuse/auto-create, all-or-nothing, per-row errors, plan limit, roles/tenancy, optional SKU price); `src/components/stock/BulkReceiveModal.test.tsx` |
+| E4-10 | covered | `src/pages/stock/LocationStockView.test.tsx` (no tabs, grouping, search, low filter, packs, activity, read-only) |
 | E5-1 | covered | `e4-e5-flow.test.js` |
 | E5-2 | covered | `e4-e5-flow.test.js` |
 | E5-3 | covered | `e4-e5-flow.test.js` |

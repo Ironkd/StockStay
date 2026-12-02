@@ -1,6 +1,6 @@
 # Stock Stay — Requirements & Domain Specification
 
-**Version:** 1.9 (pre-launch hardening: ACL, Decimal invoices, deps, UX)  
+**Version:** 1.10 (Stock UX overhaul: single-screen Stock, bulk receive, common items, optional SKU price)  
 **Status:** Ready for implementation planning  
 **Audience:** David (product owner), development agents, QA  
 **Last updated:** 2026-08-03
@@ -377,8 +377,8 @@ Purchasable package variant linked to a Supply Item. **Team-shared** catalogue d
 | name | e.g. "Kirkland Pacific Bold" (unique per team) |
 | supplier | Optional (Costco, Amazon, etc.) |
 | packSize | Base units per pack (e.g. 100) |
-| purchasePrice | Catalogue default cost per pack |
-| unitRate | Catalogue default: purchasePrice / packSize |
+| purchasePrice | Catalogue default cost per pack. **Optional until the SKU is first received** (1.10); set by the first receipt |
+| unitRate | Catalogue default: purchasePrice / packSize. Null while the SKU has no price; replenishment from an unpriced SKU is refused (`PRICE_MISSING`) rather than billing $0 |
 
 #### StockOnHand
 
@@ -554,7 +554,7 @@ Each operation is documented with: **preconditions**, **steps**, **postcondition
 | | |
 |---|---|
 | **Preconditions** | SKU exists (team catalogue); stock location selected; user has stock access |
-| **Steps** | Select SKU → enter pack quantity → enter **purchase price** (defaults to location last price, else catalogue default) → enter **purchase date** (defaults to today) → confirm |
+| **Steps** | **Bulk receive grid** (1.10): add one or more rows — item → pack (existing, or a new pack size) → packs received → **purchase price** (defaults to location last price, else catalogue default; **required** when the pack has never been priced) — set one **purchase date** (defaults to today) → confirm. A new pack size creates its SKU automatically (or reuses an existing SKU with the same pack size). All rows succeed or none do (`POST /api/stock-intake`); errors are reported per row |
 | **Postconditions** | StockOnHand for `(sku, location)` created if needed and incremented; SOH `lastPurchasePrice` / `lastUnitRate` updated; SKU catalogue defaults refreshed; StockTransaction (type: receipt) created with `unitPrice` + `effectiveAt` |
 | **Audit** | StockTransaction with positive delta, pack price paid, and business purchase date |
 | **Billing** | None — receiving stock is not billable to client. Future replenish bill-backs use the location’s last unit rate (past ReplenishmentLines unchanged — BR-5). |
@@ -589,7 +589,7 @@ Each operation is documented with: **preconditions**, **steps**, **postcondition
 |---|---|
 | **Actor** | Team Owner or Member with catalogue access |
 | **Preconditions** | User authenticated; within plan limits |
-| **Steps** | Enter name, category, base unit, optional default reorder values → save |
+| **Steps** | Enter name, choose a **category from a dropdown** (existing + built-in defaults, or create new; spelling is canonicalised case-insensitively), choose how the item is **counted** (individual items / volume / weight; “pack” is not offered as a counting unit), → save. Alternatively add many at once from the **common items** list (`POST /api/supply-items/bulk`; names that already exist are skipped; plan limits apply to the whole selection) |
 | **Postconditions** | SupplyItem record created |
 | **Audit** | Created timestamp |
 | **Billing** | None |
@@ -787,8 +787,8 @@ This section is the canonical example for validation. All implementation of cata
 
 ### Phase 1: Setting up the catalogue
 
-1. PM navigates to **Catalogue** and creates a Supply Item: **"Coffee Pod"** (base unit: **pod**).
-2. PM adds **SKU A** under Coffee Pod (team-shared):
+1. PM opens **Stock** (a single location opens directly; there are no tabs — items, on-hand and reorder status share one screen, Activity sits under **More**) and adds a Supply Item: **"Coffee Pod"** (counted as individual items), or picks it from **Add common items**.
+2. PM adds **SKU A** under Coffee Pod (team-shared) — typically implicitly, by entering a new pack size in **Receive stock** (price is only needed at that point):
    - Name: Kirkland Pacific Bold
    - Purchase price: $48.00
    - Pack size: 100
@@ -959,6 +959,8 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E2-10 | As a PM, I want to adjust stock at a location with a reason, so that I can correct discrepancies. | `[modify]` |
 | E2-11 | As a PM, I want to archive supply items and SKUs with history, so that past replenishments remain traceable. | `[new]` |
 | E2-12 | As a PM, I want to see low-stock supply items at a location, so that I know what to reorder. | `[modify]` |
+| E2-13 | As a PM, I want to start from a list of common short-term-rental items (no packs or prices needed), so that setting up a new account is quick. | `[new]` |
+| E2-14 | As a PM, I want to pick a category from a dropdown (or create one), so that categories stay consistent. | `[new]` |
 
 ### E3: Property setup
 
@@ -978,12 +980,14 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 |----|-------|-----|
 | E4-1 | As a PM, I want to receive stock by SKU at a stock location, so that purchases are recorded. | `[new]` |
 | E4-2 | As a PM, I want receiving to create a ledger entry, so that stock changes are auditable. | `[new]` |
-| E4-3 | As a PM, I want to bulk-import supply items and SKUs, so that I can migrate existing spreadsheets. | `[modify]` |
+| E4-3 | As a PM, I want to bulk-import supply items and SKUs, so that I can migrate existing spreadsheets. (File/CSV import remains deferred; in-app multi-row entry is E4-9.) | `[modify]` |
 | E4-4 | As a PM, I want to export stock levels at a location, so that I can share with suppliers. | `[modify]` |
 | E4-5 | As a PM, I want fractional pack quantities after break-pack replenishments, so that inventory reflects opened boxes. | `[new]` |
 | E4-6 | As a PM, I want units displayed in my preferred locale (lb, fl oz), so that I read quantities naturally. | `[new]` |
 | E4-7 | As a member, I want my stock operations limited to assigned properties, so that access is controlled. | `[existing]` |
 | E4-8 | As a member, I want my item creation capped by maxInventoryItems, so that owners control usage on Free plan. | `[existing]` |
+| E4-9 | As a PM, I want to receive many items in one go (a bulk receive grid), so that stocking up isn’t one-by-one. Pack size/price are entered at this point, and SKUs are created automatically. | `[new]` |
+| E4-10 | As a PM, I want catalogue, on-hand and low-stock status on one screen, with the activity ledger tucked away, so that I can see and act on stock without switching tabs. | `[modify]` |
 
 ### E5: Replenish properties
 
@@ -1212,3 +1216,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.7 | 2026-08-03 | Probable | Appendix A #13: Section 8 test harness (API/unit/RTL + CI); Playwright deferred; `docs/test-matrix.md` |
 | 1.8 | 2026-08-03 | Probable | Appendix A #14: PITR runbook (`docs/pitr-recovery.md`); Vite 6.4.3 / Vitest 1.6.1 / Prisma 7.9.1 within-major hygiene |
 | 1.9 | 2026-08-03 | Probable | Pre-launch hardening: security ACL (`allowedPropertyIds`, owner-only property update/delete), Decimal invoices, dependency majors, API route split, UX polish; Categories / Organization / UserMembership / BR-10–12 marked Done; post-launch gaps remain (E4-3 bulk import, E4-6 locale units, E7-4/E7-6 reports, NFR-14 event logs) |
+| 1.10 | 2026-12-01 | Probable | Stock UX overhaul (David’s feedback): single-screen Stock view (tabs removed, Activity under More); bulk receive grid + `POST /api/stock-intake`; common-items catalogue + `POST /api/supply-items/bulk`; category dropdown with server-side case canonicalisation; plain-language counting unit and “Items in each pack” wording; SKU price optional until first receipt (nullable `Sku.purchasePrice`/`unitRate`; `PRICE_MISSING` guard on replenishment); stories E2-13, E2-14, E4-9, E4-10 |

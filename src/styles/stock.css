@@ -428,3 +428,62 @@
 .bulk-receive-summary strong {
   color: var(--color-text);
 }
+
+/* Bulk receive: stack each row as a card on narrow screens instead of scrolling sideways. */
+@media (max-width: 720px) {
+  .bulk-grid-wrapper {
+    overflow: visible;
+    border: none;
+  }
+  .bulk-grid {
+    min-width: 0;
+    display: block;
+  }
+  .bulk-grid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .bulk-grid tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .bulk-grid tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .bulk-grid td {
+    display: block;
+    padding: 0;
+    border: none;
+  }
+  .bulk-grid td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .bulk-grid td.cell-item,
+  .bulk-grid td.cell-pack {
+    grid-column: 1 / -1;
+  }
+  .bulk-grid td.is-total {
+    text-align: left;
+  }
+  .bulk-grid .bulk-total {
+    padding-top: 0;
+  }
+  .bulk-grid td.cell-remove {
+    justify-self: end;
+    align-self: end;
+  }
+}

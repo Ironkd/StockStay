@@ -475,7 +475,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                       qty > 0 && r.price.trim() !== "" && price >= 0 ? qty * price : null;
                     return (
                       <tr key={r.key} data-row-key={r.key}>
-                        <td>
+                        <td className="cell-item" data-label="Item">
                           <Combobox
                             inputValue={r.itemText}
                             onInputChange={(text) =>
@@ -506,7 +506,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                           />
                           {r.errors.item ? <span className="bulk-cell-error">{r.errors.item}</span> : null}
                         </td>
-                        <td>
+                        <td className="cell-pack" data-label="Pack">
                           {item ? (
                             <>
                               {list.length > 0 ? (
@@ -550,7 +550,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                             <span className="bulk-cell-note">Choose an item first</span>
                           )}
                         </td>
-                        <td>
+                        <td className="cell-qty" data-label="Packs received">
                           <input
                             data-grid-input
                             type="number"
@@ -567,7 +567,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                             <span className="bulk-cell-error">{r.errors.quantity}</span>
                           ) : null}
                         </td>
-                        <td>
+                        <td className="cell-price" data-label="Price per pack">
                           <input
                             data-grid-input
                             type="number"
@@ -589,12 +589,12 @@ export const BulkReceiveModal: React.FC<Props> = ({
                             <span className="bulk-cell-note">First purchase: needs a price</span>
                           ) : null}
                         </td>
-                        <td className="is-total">
+                        <td className="is-total cell-total" data-label="Total">
                           <span className="bulk-total">
                             {lineTotal == null ? "—" : formatCurrency(lineTotal)}
                           </span>
                         </td>
-                        <td>
+                        <td className="cell-remove">
                           {!isBlank(r) ? (
                             <button
                               type="button"
