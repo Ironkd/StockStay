@@ -909,6 +909,7 @@ function mapSku(row, { stockLocationId } = {}) {
     supplyItemId: row.supplyItemId,
     name: row.name,
     supplier: row.supplier,
+    brand: row.brand ?? null,
     packSize: decimalToString(row.packSize),
     purchasePrice: decimalToString(row.purchasePrice, { money: true }),
     unitRate: decimalToString(row.unitRate),
@@ -1171,6 +1172,7 @@ export const skuOps = {
         supplyItemId: data.supplyItemId,
         name: data.name,
         supplier: data.supplier ?? null,
+        brand: data.brand ?? null,
         packSize: data.packSize,
         purchasePrice: data.purchasePrice,
         unitRate: data.unitRate,
@@ -1191,6 +1193,7 @@ export const skuOps = {
       data: {
         ...(data.name !== undefined ? { name: data.name } : {}),
         ...(data.supplier !== undefined ? { supplier: data.supplier } : {}),
+        ...(data.brand !== undefined ? { brand: data.brand } : {}),
         ...(data.packSize !== undefined ? { packSize: data.packSize } : {}),
         ...(data.purchasePrice !== undefined ? { purchasePrice: data.purchasePrice } : {}),
         ...(data.unitRate !== undefined ? { unitRate: data.unitRate } : {}),

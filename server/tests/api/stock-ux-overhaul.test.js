@@ -407,3 +407,140 @@ describe("POST /api/stock-intake (bulk receive)", () => {
     expect(await prisma.stockTransaction.count()).toBe(0);
   });
 });
+
+describe("packs are identified by item + brand + pack size", () => {
+  const intake = (ctx, rows, extra = {}) =>
+    post(ctx, "/api/stock-intake", { stockLocationId: ctx.stockLocation.id, rows, ...extra });
+
+  it("keeps different brands of the same size as separate SKUs with separate stock", async () => {
+    const owner = await createOwnerContext({ plan: "pro" });
+    const item = await createSupplyItem(owner.team.id, { name: "Toilet paper" });
+
+    const res = await intake(owner, [
+      { supplyItemId: item.id, brand: "Kirkland", packSize: 40, quantity: 2, purchasePrice: 25 },
+      { supplyItemId: item.id, brand: "Cashmere", packSize: 40, quantity: 3, purchasePrice: 30 },
+      { supplyItemId: item.id, packSize: 40, quantity: 1, purchasePrice: 20 }, // no brand
+    ]);
+    expect(res.status).toBe(201);
+    expect(res.body.createdSkus).toBe(3);
+
+    const skus = await prisma.sku.findMany({ where: { teamId: owner.team.id } });
+    expect(skus.map((s) => s.name).sort()).toEqual([
+      "Toilet paper (Cashmere, pack of 40)",
+      "Toilet paper (Kirkland, pack of 40)",
+      "Toilet paper (pack of 40)",
+    ]);
+    const kirkland = skus.find((s) => s.brand === "Kirkland");
+    const soh = await prisma.stockOnHand.findFirst({ where: { skuId: kirkland.id } });
+    expect(Number(soh.quantity)).toBe(2);
+  });
+
+  it("reuses a SKU when item, brand (any case/spacing) and size all match", async () => {
+    const owner = await createOwnerContext({ plan: "pro" });
+    const item = await createSupplyItem(owner.team.id, { name: "Toilet paper" });
+    await intake(owner, [
+      { supplyItemId: item.id, brand: "Kirkland", packSize: 40, quantity: 2, purchasePrice: 25 },
+    ]);
+    const again = await intake(owner, [
+      { supplyItemId: item.id, brand: "  kirkland ", packSize: 40, quantity: 1, purchasePrice: 26 },
+    ]);
+    expect(again.status).toBe(201);
+    expect(again.body.createdSkus).toBe(0);
+    expect(await prisma.sku.count({ where: { teamId: owner.team.id } })).toBe(1);
+    const soh = await prisma.stockOnHand.findFirst();
+    expect(Number(soh.quantity)).toBe(3);
+  });
+
+  it("records where each receipt was bought from, without tying the SKU to a supplier", async () => {
+    const owner = await createOwnerContext({ plan: "pro" });
+    const item = await createSupplyItem(owner.team.id, { name: "Toilet paper" });
+    await intake(
+      owner,
+      [{ supplyItemId: item.id, brand: "Kirkland", packSize: 40, quantity: 2, purchasePrice: 25 }],
+      { supplier: "Costco" }
+    );
+    const sku = await prisma.sku.findFirst({ where: { teamId: owner.team.id } });
+    await intake(
+      owner,
+      [
+        { skuId: sku.id, quantity: 1, purchasePrice: 27 },
+        { skuId: sku.id, quantity: 1, purchasePrice: 27, supplier: "Amazon" },
+      ],
+      { supplier: "Costco" }
+    );
+
+    const txns = await prisma.stockTransaction.findMany({ orderBy: { createdAt: "asc" } });
+    expect(txns.map((t) => t.supplier)).toEqual(["Costco", "Costco", "Amazon"]);
+    expect(sku.supplier).toBeNull();
+
+    const feed = await request(app)
+      .get(`/api/stock-transactions?stockLocationId=${owner.stockLocation.id}`)
+      .set(authHeader(owner.token));
+    expect(feed.body.map((t) => t.supplier).sort()).toEqual(["Amazon", "Costco", "Costco"]);
+  });
+
+  it("POST /api/skus names packs automatically and refuses duplicates", async () => {
+    const owner = await createOwnerContext({ plan: "pro" });
+    const item = await createSupplyItem(owner.team.id, { name: "Toilet paper" });
+    const first = await post(owner, "/api/skus", {
+      supplyItemId: item.id,
+      brand: "Kirkland",
+      packSize: 40,
+    });
+    expect(first.status).toBe(201);
+    expect(first.body.name).toBe("Toilet paper (Kirkland, pack of 40)");
+    expect(first.body.brand).toBe("Kirkland");
+
+    const dup = await post(owner, "/api/skus", {
+      supplyItemId: item.id,
+      brand: "KIRKLAND",
+      packSize: 40,
+    });
+    expect(dup.status).toBe(409);
+    expect(dup.body.code).toBe("DUPLICATE_PACK");
+
+    const otherBrand = await post(owner, "/api/skus", {
+      supplyItemId: item.id,
+      brand: "Cashmere",
+      packSize: 40,
+    });
+    expect(otherBrand.status).toBe(201);
+  });
+
+  it("PATCH renames an auto-named pack when brand changes, and blocks collisions", async () => {
+    const owner = await createOwnerContext({ plan: "pro" });
+    const item = await createSupplyItem(owner.team.id, { name: "Toilet paper" });
+    const a = (
+      await post(owner, "/api/skus", { supplyItemId: item.id, brand: "Kirkland", packSize: 40 })
+    ).body;
+    const b = (
+      await post(owner, "/api/skus", { supplyItemId: item.id, brand: "Cashmere", packSize: 40 })
+    ).body;
+
+    const renamed = await request(app)
+      .patch(`/api/skus/${a.id}`)
+      .set(authHeader(owner.token))
+      .send({ brand: "Charmin" });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.name).toBe("Toilet paper (Charmin, pack of 40)");
+
+    const clash = await request(app)
+      .patch(`/api/skus/${b.id}`)
+      .set(authHeader(owner.token))
+      .send({ brand: "charmin" });
+    expect(clash.status).toBe(409);
+    expect(clash.body.code).toBe("DUPLICATE_PACK");
+
+    // A hand-typed name is left alone.
+    const custom = await request(app)
+      .patch(`/api/skus/${b.id}`)
+      .set(authHeader(owner.token))
+      .send({ name: "Bulk buy" });
+    expect(custom.body.name).toBe("Bulk buy");
+    const kept = await request(app)
+      .patch(`/api/skus/${b.id}`)
+      .set(authHeader(owner.token))
+      .send({ brand: "Quilted" });
+    expect(kept.body.name).toBe("Bulk buy");
+  });
+});
