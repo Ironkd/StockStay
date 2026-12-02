@@ -87,6 +87,8 @@ Minimum per deployed environment:
 
 
 Frontend build-time: `VITE_API_BASE_URL` must be the **same** environment’s API (`…/api`). Optional: `VITE_UMAMI_SCRIPT_URL` + `VITE_UMAMI_WEBSITE_ID`, `VITE_GOOGLE_MAPS_API_KEY`.
+
+**Google address autocomplete key:** Vercel’s **Preview** scope does *not* cover the custom **`staging`** environment — add `VITE_GOOGLE_MAPS_API_KEY` to `staging` explicitly (and to Production), then redeploy that environment. The key’s HTTP referrer list must include `http://localhost:5173/*`, the staging URL and the production URL. See `ADDRESS_AUTOCOMPLETE_SETUP.md`.
 ## Staging provisioning checklist
 
 Do this **once** to create a safe “practice” copy of Stock Stay that is separate from the live site. You can tick items as you go.

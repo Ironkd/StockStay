@@ -28,6 +28,11 @@ type ComboboxProps = {
   "aria-describedby"?: string;
   /** Shown when nothing matches and creating is not allowed. */
   emptyText?: string;
+  /**
+   * Filter `options` by the typed text (default). Turn off when the options are
+   * already the result of a search for that text (e.g. address suggestions).
+   */
+  filter?: boolean;
   className?: string;
   onBlur?: () => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
@@ -56,6 +61,7 @@ export const Combobox: React.FC<ComboboxProps> = ({
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
   emptyText = "No matches",
+  filter = true,
   className,
   onBlur,
   onKeyDown,
@@ -71,8 +77,8 @@ export const Combobox: React.FC<ComboboxProps> = ({
   const typed = inputValue.trim();
   const filtered = useMemo(() => {
     const q = typed.toLowerCase();
-    return q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
-  }, [options, typed]);
+    return filter && q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  }, [options, typed, filter]);
 
   const exactMatch = options.some((o) => o.label.toLowerCase() === typed.toLowerCase());
   const showCreate = allowCreate && typed.length > 0 && !exactMatch;
