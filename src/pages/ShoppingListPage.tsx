@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { locationSupplyThresholdsApi } from "../services/catalogueApi";
 import type { LocationLowStockRow } from "../types";
+import { formatQty } from "../utils/format";
+import { unitWord } from "../utils/units";
 import { Button, EmptyState, SectionHeader } from "../components/ui";
 
 export const ShoppingListPage: React.FC = () => {
@@ -103,10 +105,7 @@ export const ShoppingListPage: React.FC = () => {
                     const onHand = Number(row.onHandBase);
                     const reorderPoint = Number(row.reorderPoint);
                     const need = Number(row.suggestedBuyBase) || 0;
-                    const unit =
-                      row.supplyItem?.baseUnit?.code ||
-                      row.supplyItem?.baseUnit?.name ||
-                      "units";
+                    const unitCode = row.supplyItem?.baseUnit?.code || "ea";
                     const isOut = onHand <= 0;
                     return (
                       <li key={row.id} className="shopping-list-item">
@@ -139,8 +138,13 @@ export const ShoppingListPage: React.FC = () => {
                             {row.stockLocation?.name ?? "Location"}
                           </span>
                           {" · "}
-                          On hand: {onHand} {unit}
-                          {reorderPoint > 0 && <> · Reorder at {reorderPoint}</>}
+                          On hand: {formatQty(onHand, 2)} {unitWord(unitCode, onHand)}
+                          {reorderPoint > 0 && (
+                            <>
+                              {" "}
+                              · Reorder when below {formatQty(reorderPoint, 2)}
+                            </>
+                          )}
                           {need > 0 && (
                             <span
                               className={
@@ -148,7 +152,7 @@ export const ShoppingListPage: React.FC = () => {
                               }
                             >
                               {" "}
-                              · Need {need} {unit}
+                              · Need {formatQty(need, 2)} {unitWord(unitCode, need)}
                             </span>
                           )}
                         </span>

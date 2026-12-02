@@ -7,6 +7,9 @@ import { propertySupplyItemsApi } from "../services/propertySupplyItemsApi";
 import { effectiveMarkup, estimateBillBack, formatMoney } from "../utils/billBack";
 import { StockFlowModal } from "./StockFlowModal";
 import { Button, FormField, Icon } from "./ui";
+import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
+import { formatQty } from "../utils/format";
+import { packLabel, unitWord } from "../utils/units";
 
 type LineDraft = {
   id: string;
@@ -33,7 +36,7 @@ const newLine = (): LineDraft => ({
 
 function packQtyPreview(baseQty: number, packSize: number): string {
   if (!(packSize > 0) || !(baseQty > 0)) return "—";
-  return (baseQty / packSize).toFixed(6).replace(/\.?0+$/, "") || "0";
+  return (baseQty / packSize).toFixed(4).replace(/\.?0+$/, "") || "0";
 }
 
 export const ReplenishModal: React.FC<Props> = ({
@@ -53,6 +56,7 @@ export const ReplenishModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [stockedSupplyItemIds, setStockedSupplyItemIds] = useState<Set<string>>(new Set());
+  const { unitCodeOf } = useSupplyItemUnits();
 
   useEffect(() => {
     if (stockLocationsProp) {
@@ -148,7 +152,7 @@ export const ReplenishModal: React.FC<Props> = ({
       }))
       .filter((l) => l.skuId && l.baseQty > 0);
     if (payloadLines.length === 0) {
-      setError("Add at least one SKU line with a base quantity.");
+      setError("Choose at least one item and enter how many to send.");
       return;
     }
     setLoading(true);
@@ -259,7 +263,7 @@ export const ReplenishModal: React.FC<Props> = ({
 
         <div className="stock-flow-section">
           <div className="stock-flow-section-header">
-            <strong>Lines</strong>
+            <strong>What are you sending?</strong>
             <Button
               type="button"
               variant="secondary"
@@ -267,7 +271,7 @@ export const ReplenishModal: React.FC<Props> = ({
               onClick={() => setLines((prev) => [...prev, newLine()])}
               disabled={!stockLocationId}
             >
-              Add line
+              Add another item
             </Button>
           </div>
           {lines.map((line) => {
@@ -279,7 +283,7 @@ export const ReplenishModal: React.FC<Props> = ({
             const lineBill = estimateBillBack(base, unitRate, markupInfo.pct);
             return (
               <div key={line.id} className="stock-flow-line">
-                <FormField label="SKU" className="stock-flow-line-field">
+                <FormField label="Item" className="stock-flow-line-field">
                   {(inputProps) => (
                     <select
                       {...inputProps}
@@ -287,21 +291,27 @@ export const ReplenishModal: React.FC<Props> = ({
                       onChange={(e) => updateLine(line.id, { skuId: e.target.value })}
                       disabled={!stockLocationId}
                     >
-                      <option value="">Select SKU…</option>
+                      <option value="">Choose an item…</option>
                       {skus
                         .filter((s) => !initialSupplyItemId || s.supplyItemId === initialSupplyItemId)
                         .map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name}
+                            {s.supplyItem?.name ?? s.name} · {packLabel(s, unitCodeOf(s.supplyItemId))}
                             {s.stockOnHand
-                              ? ` (${Number(s.stockOnHand.quantity).toFixed(2)} packs)`
+                              ? ` · ${formatQty(
+                                  Number(s.stockOnHand.quantity) * Number(s.packSize),
+                                  2
+                                )} ${unitWord(unitCodeOf(s.supplyItemId), Number(s.stockOnHand.quantity) * Number(s.packSize))} in stock`
                               : ""}
                           </option>
                         ))}
                     </select>
                   )}
                 </FormField>
-                <FormField label="Base qty" className="stock-flow-line-qty">
+                <FormField
+                  label={sku ? `How many ${unitWord(unitCodeOf(sku.supplyItemId), 2)}?` : "How many?"}
+                  className="stock-flow-line-qty"
+                >
                   {(inputProps) => (
                     <input
                       {...inputProps}
@@ -328,15 +338,17 @@ export const ReplenishModal: React.FC<Props> = ({
                 </Button>
                 {sku && base > 0 && (
                   <div className="stock-flow-line-summary">
-                    Packs used ≈ {packQtyPreview(base, packSize)}
-                    {onHand != null ? ` · on hand ${onHand.toFixed(4)}` : ""}
+                    Uses {packQtyPreview(base, packSize)} of a pack
+                    {onHand != null
+                      ? ` · ${formatQty(onHand * packSize, 2)} ${unitWord(unitCodeOf(sku.supplyItemId), onHand * packSize)} in stock`
+                      : ""}
                     {" · "}
                     {sku.unitRate == null && sku.stockOnHand?.lastUnitRate == null ? (
                       <span className="stock-no-price">
                         No price yet. Receive stock with a price before billing this item.
                       </span>
                     ) : (
-                      <>Est. bill-back ${formatMoney(lineBill)}</>
+                      <>Est. charge {formatMoney(lineBill)}</>
                     )}
                   </div>
                 )}
@@ -346,7 +358,7 @@ export const ReplenishModal: React.FC<Props> = ({
         </div>
 
         <p className="stock-flow-total">
-          Estimated bill-back total: ${formatMoney(estimatedTotal)}
+          Estimated charge to client: {formatMoney(estimatedTotal)}
         </p>
 
         <div className="form-actions">

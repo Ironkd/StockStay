@@ -13,6 +13,8 @@ import {
   stockTransactionOps,
 } from "../stockLedger.js";
 import { computeUnitRate } from "../decimalUtil.js";
+import { autoSkuName, normalizeBrand, sameIdentity, uniqueSkuName } from "../skuNaming.js";
+import { prisma } from "../db.js";
 import {
   receiveStockBatch,
   IntakeValidationError,
@@ -462,16 +464,14 @@ app.get("/api/skus", authenticateToken, requireCatalogueRead, async (req, res) =
     res.json(skus);
   } catch (error) {
     console.error("Error fetching SKUs:", error);
-    res.status(500).json({ message: "Error fetching SKUs" });
+    res.status(500).json({ message: "Error fetching packs" });
   }
 });
 
 app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res) => {
   try {
-    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
-    if (!name) {
-      return res.status(400).json({ message: "SKU name is required." });
-    }
+    const explicitName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const brand = normalizeBrand(req.body?.brand);
     const supplyItemId = typeof req.body?.supplyItemId === "string" ? req.body.supplyItemId : "";
     if (!supplyItemId) {
       return res.status(400).json({ message: "supplyItemId is required." });
@@ -498,6 +498,21 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     if (!(packSize.value > 0)) {
       return res.status(400).json({ message: "packSize must be greater than zero." });
     }
+    // A pack is item + brand + pack size; refuse a duplicate so stock isn't split by accident.
+    const siblings = await skuOps.findAllByTeam(req.currentUser.teamId, { supplyItemId });
+    if (siblings.some((s) => sameIdentity(s, { brand, packSize: packSize.value }))) {
+      return res.status(409).json({
+        message: "You already have this pack for this item. Edit it instead of adding it again.",
+        code: "DUPLICATE_PACK",
+      });
+    }
+    const name =
+      explicitName ||
+      (await uniqueSkuName(
+        prisma,
+        req.currentUser.teamId,
+        autoSkuName(supplyItem.name, brand, packSize.value, supplyItem.baseUnit?.code)
+      ));
     // Price is optional: it is set when stock is first received.
     const hasPrice = !isBlank(req.body?.purchasePrice);
     let purchasePrice = null;
@@ -525,6 +540,7 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
       name,
       supplier:
         typeof req.body?.supplier === "string" ? req.body.supplier.trim() || null : null,
+      brand,
       packSize: packSize.value,
       purchasePrice,
       unitRate,
@@ -537,10 +553,10 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     res.status(201).json(sku);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A SKU with this name already exists." });
+      return res.status(409).json({ message: "A pack with this name already exists." });
     }
     console.error("Error creating SKU:", error);
-    res.status(500).json({ message: "Error creating SKU" });
+    res.status(500).json({ message: "Error creating pack" });
   }
 });
 
@@ -548,12 +564,12 @@ app.get("/api/skus/:id", authenticateToken, requireCatalogueRead, async (req, re
   try {
     const sku = await skuOps.findById(req.params.id);
     if (!sku || sku.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "SKU not found." });
+      return res.status(404).json({ message: "Pack not found." });
     }
     res.json(sku);
   } catch (error) {
     console.error("Error fetching SKU:", error);
-    res.status(500).json({ message: "Error fetching SKU" });
+    res.status(500).json({ message: "Error fetching pack" });
   }
 });
 
@@ -561,7 +577,7 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
   try {
     const existing = await skuOps.findById(req.params.id);
     if (!existing || existing.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "SKU not found." });
+      return res.status(404).json({ message: "Pack not found." });
     }
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) {
@@ -572,6 +588,11 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
         req.body.supplier == null || req.body.supplier === ""
           ? null
           : String(req.body.supplier).trim();
+    }
+    let nextBrand = existing.brand ?? null;
+    if (req.body?.brand !== undefined) {
+      nextBrand = normalizeBrand(req.body.brand);
+      updates.brand = nextBrand;
     }
     let nextPackSize = Number(existing.packSize);
     let nextPurchasePrice = existing.purchasePrice == null ? null : Number(existing.purchasePrice);
@@ -613,6 +634,39 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
     } else if (req.body?.archived === false) {
       updates.archivedAt = null;
     }
+    const identityChanged =
+      updates.brand !== undefined || updates.packSize !== undefined;
+    if (identityChanged) {
+      const siblings = await skuOps.findAllByTeam(req.currentUser.teamId, {
+        supplyItemId: existing.supplyItemId,
+      });
+      if (
+        siblings.some(
+          (s) => s.id !== existing.id && sameIdentity(s, { brand: nextBrand, packSize: nextPackSize })
+        )
+      ) {
+        return res.status(409).json({
+          message: "You already have this pack for this item.",
+          code: "DUPLICATE_PACK",
+        });
+      }
+      // Keep generated names in step with the brand/size unless the user named it themselves.
+      const item = await supplyItemOps.findById(existing.supplyItemId);
+      const itemName = item?.name;
+      const unitCode = item?.baseUnit?.code;
+      if (
+        updates.name === undefined &&
+        itemName &&
+        existing.name === autoSkuName(itemName, existing.brand, existing.packSize, unitCode)
+      ) {
+        updates.name = await uniqueSkuName(
+          prisma,
+          req.currentUser.teamId,
+          autoSkuName(itemName, nextBrand, nextPackSize, unitCode),
+          { excludeId: existing.id }
+        );
+      }
+    }
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ message: "No valid updates provided." });
     }
@@ -620,10 +674,10 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
     res.json(updated);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A SKU with this name already exists." });
+      return res.status(409).json({ message: "A pack with this name already exists." });
     }
     console.error("Error updating SKU:", error);
-    res.status(500).json({ message: "Error updating SKU" });
+    res.status(500).json({ message: "Error updating pack" });
   }
 });
 
@@ -631,7 +685,7 @@ app.post("/api/skus/:id/stock-locations/:locationId", authenticateToken, require
   try {
     const sku = await skuOps.findById(req.params.id);
     if (!sku || sku.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "SKU not found." });
+      return res.status(404).json({ message: "Pack not found." });
     }
     const location = await stockLocationOps.findById(req.params.locationId);
     if (!location || location.teamId !== req.currentUser.teamId || location.archivedAt) {
@@ -642,7 +696,7 @@ app.post("/api/skus/:id/stock-locations/:locationId", authenticateToken, require
     res.status(201).json(updated);
   } catch (error) {
     console.error("Error stocking SKU at location:", error);
-    res.status(500).json({ message: "Error stocking SKU at location" });
+    res.status(500).json({ message: "Error stocking pack at location" });
   }
 });
 
@@ -680,6 +734,7 @@ app.post("/api/skus/:id/receive", authenticateToken, requireCatalogueWrite, asyn
       packQty: qty.value,
       purchasePrice,
       purchasedAt,
+      supplier: typeof req.body?.supplier === "string" ? req.body.supplier : undefined,
       userId: req.currentUser.id,
     });
     const sku = await skuOps.findById(req.params.id, { stockLocationId });
@@ -706,6 +761,7 @@ app.post("/api/stock-intake", authenticateToken, requireCatalogueWrite, async (r
         typeof req.body?.purchasedAt === "string" && req.body.purchasedAt.trim()
           ? req.body.purchasedAt.trim()
           : undefined,
+      supplier: typeof req.body?.supplier === "string" ? req.body.supplier : undefined,
       rows: req.body?.rows,
       userId: req.currentUser.id,
       checkSkuLimit: async (newSkuCount) => {

@@ -264,6 +264,8 @@ model Sku {
   supplyItemId  String
   name          String
   supplier      String?
+  /// Brand or product name that distinguishes packs of the same size (e.g. "Kirkland"). Part of a pack's identity.
+  brand         String?
   packSize      Decimal   @db.Decimal(18, 6)
   purchasePrice Decimal?  @db.Decimal(18, 4)
   unitRate      Decimal?  @db.Decimal(18, 6)
@@ -346,6 +348,8 @@ model StockTransaction {
   effectiveAt       DateTime?
   /** Pack purchase price recorded on receipt; null for non-receipt types */
   unitPrice         Decimal?              @db.Decimal(18, 4)
+  /** Where a receipt was bought from (e.g. "Costco"); recorded per purchase, not per SKU */
+  supplier          String?
   createdByUserId   String?
   createdAt         DateTime              @default(now())
 

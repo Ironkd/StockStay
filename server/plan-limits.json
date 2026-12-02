@@ -20,8 +20,8 @@
         "1 property",
         "1 user (just you)",
         "1 stock location",
-        "Up to 10 supply items",
-        "Up to 15 SKUs / 30 inventory items",
+        "Up to 10 items",
+        "Up to 15 pack types (brand and size combinations)",
         "No credit card required"
       ]
     },
@@ -54,8 +54,8 @@
         "3 users included",
         "Up to 2 extra users",
         "3 stock locations",
-        "Up to 50 supply items",
-        "Up to 100 SKUs",
+        "Up to 50 items",
+        "Up to 100 pack types",
         "Low stock alerts & CSV export",
         "Everything in Free"
       ]
@@ -91,7 +91,7 @@
         "5 users included",
         "Up to 3 extra users",
         "10 stock locations",
-        "Unlimited supply items & SKUs",
+        "Unlimited items & pack types",
         "Shopping list & invoicing",
         "Per-property permissions",
         "Everything in Starter"

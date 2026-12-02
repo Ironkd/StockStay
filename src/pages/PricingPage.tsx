@@ -108,8 +108,8 @@ export const PricingPage: React.FC = () => {
                         `${formatCap(plan.maxProperties)} properties`,
                         `${formatCap(plan.baseMaxUsers ?? plan.maxUsers)} users`,
                         `${formatCap(plan.maxStockLocations)} stock locations`,
-                        `${formatCap(plan.maxSupplyItems)} supply items`,
-                        `${formatCap(plan.maxSkus)} SKUs`,
+                        `${formatCap(plan.maxSupplyItems)} items`,
+                        `${formatCap(plan.maxSkus)} pack types`,
                       ]
                   ).map((line) => (
                     <li key={line}>

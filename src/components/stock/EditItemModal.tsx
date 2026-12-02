@@ -9,16 +9,19 @@ import { Button, ConfirmDialog, EmptyState, FormField, Modal } from "../ui";
 import { CategoryCombobox } from "./CategoryCombobox";
 import { CountingField } from "./CountingField";
 import { formatCurrency } from "../../utils/format";
-import { describePack, packSizeHelp, packSizeLabel } from "../../utils/units";
+import { isMeasured, packLabel, packSizeHelp, packTotal, sameBrand } from "../../utils/units";
+import { PackContentsField } from "./PackContentsField";
 
 type PackDraft = {
   id?: string;
-  /** Empty = generated from the item name and pack size. */
-  name: string;
+  /** Brand or product, e.g. "Kirkland". Tells same-sized packs apart. */
+  brand: string;
+  /** Counted items: items per pack. Measured items: containers per pack (blank = 1). */
   packSize: string;
+  /** Measured items only: size of each container. */
+  each: string;
   single: boolean;
   purchasePrice: string;
-  supplier: string;
 };
 
 type Props = {
@@ -38,7 +41,7 @@ type Props = {
 };
 
 function emptyDraft(): PackDraft {
-  return { name: "", packSize: "", single: false, purchasePrice: "", supplier: "" };
+  return { brand: "", packSize: "", each: "", single: false, purchasePrice: "" };
 }
 
 export const EditItemModal: React.FC<Props> = ({
@@ -98,7 +101,12 @@ export const EditItemModal: React.FC<Props> = ({
   }, [supplyItem.id]);
 
   const sortedSkus = useMemo(
-    () => [...skus].sort((a, b) => Number(a.packSize) - Number(b.packSize)),
+    () =>
+      [...skus].sort(
+        (a, b) =>
+          (a.brand || "").localeCompare(b.brand || "", undefined, { sensitivity: "base" }) ||
+          Number(a.packSize) - Number(b.packSize)
+      ),
     [skus]
   );
 
@@ -161,48 +169,56 @@ export const EditItemModal: React.FC<Props> = ({
     setPackError("");
     setDraft({
       id: sku.id,
-      name: sku.name,
-      packSize: String(Number(sku.packSize)),
-      single: Number(sku.packSize) === 1,
+      brand: sku.brand || "",
+      // We only store the total, so an existing measured pack shows as 1 × total.
+      packSize: isMeasured(unitCode) ? "" : String(Number(sku.packSize)),
+      each: isMeasured(unitCode) ? String(Number(sku.packSize)) : "",
+      single: !isMeasured(unitCode) && Number(sku.packSize) === 1,
       purchasePrice: sku.purchasePrice == null ? "" : String(Number(sku.purchasePrice)),
-      supplier: sku.supplier || "",
     });
   };
 
   const savePack = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft) return;
-    const size = draft.single ? 1 : Number(draft.packSize);
-    if (!(size > 0) || Number.isNaN(size)) {
-      setPackError("Enter how many items are in each pack (or tick “Sold individually”).");
+    const size = draft.single ? 1 : packTotal(unitCode, draft.packSize, draft.each);
+    if (size == null) {
+      setPackError(
+        isMeasured(unitCode)
+          ? `Enter the size of each container, in ${unitCode}.`
+          : "Enter how many items are in each pack (or tick “Sold individually”)."
+      );
       return;
     }
     if (draft.purchasePrice !== "" && !(Number(draft.purchasePrice) >= 0)) {
       setPackError("Price must be zero or more, or leave it blank.");
       return;
     }
-    if (skus.some((s) => s.id !== draft.id && Number(s.packSize) === size)) {
-      setPackError(`You already have a ${describePack(size)} of this item.`);
+    if (
+      skus.some(
+        (s) => s.id !== draft.id && Number(s.packSize) === size && sameBrand(s.brand, draft.brand)
+      )
+    ) {
+      setPackError(
+        `You already have this pack (${packLabel({ brand: draft.brand, packSize: size }, unitCode)}). Edit that one instead.`
+      );
       return;
     }
-    const packName = draft.name.trim() || `${supplyItem.name} (${describePack(size)})`;
     setPackBusy(true);
     setPackError("");
     try {
       if (draft.id) {
         await skusApi.update(draft.id, {
-          name: packName,
-          supplier: draft.supplier.trim() || null,
+          brand: draft.brand.trim() || null,
           packSize: size,
           // Blank clears the price back to "not priced yet".
           purchasePrice: draft.purchasePrice === "" ? null : Number(draft.purchasePrice),
         });
       } else {
         await skusApi.create({
-          name: packName,
           supplyItemId: supplyItem.id,
           stockLocationId: locationId || undefined,
-          supplier: draft.supplier.trim() || null,
+          brand: draft.brand.trim() || null,
           packSize: size,
           purchasePrice: draft.purchasePrice === "" ? undefined : Number(draft.purchasePrice),
         });
@@ -324,8 +340,9 @@ export const EditItemModal: React.FC<Props> = ({
         <div className="stock-form-section">
           <h4 className="stock-section-title">Packs you buy</h4>
           <p className="stock-form-note">
-            A pack is how this item is purchased, for example a pack of 24. Packs and prices save
-            as soon as you add or edit them.
+            A pack is how this item is purchased: a brand and a size, for example “Kirkland · pack
+            of 40”. Each pack has its own stock. Packs and prices save as soon as you add or edit
+            them.
           </p>
 
           {skusLoading ? (
@@ -350,11 +367,7 @@ export const EditItemModal: React.FC<Props> = ({
                 {sortedSkus.map((sku) => (
                   <tr key={sku.id}>
                     <td>
-                      {describePack(Number(sku.packSize))}
-                      <div className="checklist-label-meta">
-                        {sku.name}
-                        {sku.supplier ? ` · ${sku.supplier}` : ""}
-                      </div>
+                      {packLabel(sku, unitCode)}
                     </td>
                     <td>
                       {sku.purchasePrice == null ? (
@@ -395,20 +408,19 @@ export const EditItemModal: React.FC<Props> = ({
             <form className="inventory-form stacked-form" onSubmit={savePack}>
               <h4 className="stock-section-title">{draft.id ? "Edit pack" : "New pack"}</h4>
               <div className="form-grid stock-modal-grid">
-                <FormField label={packSizeLabel(unitCode)} required>
-                  {(inputProps) => (
-                    <input
-                      {...inputProps}
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={draft.single ? "1" : draft.packSize}
-                      onChange={(e) => setDraft({ ...draft, packSize: e.target.value })}
-                      disabled={packBusy || draft.single}
-                      autoFocus
-                    />
-                  )}
-                </FormField>
+                <div className="field">
+                  <span className="field-label" id="pack-contents-label">
+                    {isMeasured(unitCode) ? "What’s in each pack? *" : "Items in each pack *"}
+                  </span>
+                  <PackContentsField
+                    unitCode={unitCode}
+                    count={draft.single ? "1" : draft.packSize}
+                    each={draft.each}
+                    disabled={packBusy || draft.single}
+                    autoFocus
+                    onChange={({ count, each }) => setDraft({ ...draft, packSize: count, each })}
+                  />
+                </div>
                 <FormField label="Price per pack">
                   {(inputProps) => (
                     <input
@@ -424,43 +436,36 @@ export const EditItemModal: React.FC<Props> = ({
                   )}
                 </FormField>
               </div>
-              <label className="stock-toggle">
-                <input
-                  type="checkbox"
-                  checked={draft.single}
-                  onChange={(e) => setDraft({ ...draft, single: e.target.checked })}
-                  disabled={packBusy}
-                />
-                Sold individually (a pack of 1)
-              </label>
+              {isMeasured(unitCode) ? null : (
+                <label className="stock-toggle">
+                  <input
+                    type="checkbox"
+                    checked={draft.single}
+                    onChange={(e) => setDraft({ ...draft, single: e.target.checked })}
+                    disabled={packBusy}
+                  />
+                  Sold individually (a pack of 1)
+                </label>
+              )}
               <p className="stock-form-note">
                 {packSizeHelp(unitCode)} You can leave the price blank and enter it when you receive
                 stock.
               </p>
-              <div className="form-grid stock-modal-grid">
-                <FormField label="Supplier">
-                  {(inputProps) => (
-                    <input
-                      {...inputProps}
-                      value={draft.supplier}
-                      onChange={(e) => setDraft({ ...draft, supplier: e.target.value })}
-                      placeholder="Optional"
-                      disabled={packBusy}
-                    />
-                  )}
-                </FormField>
-                <FormField label="Pack name">
-                  {(inputProps) => (
-                    <input
-                      {...inputProps}
-                      value={draft.name}
-                      onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                      placeholder="Automatic"
-                      disabled={packBusy}
-                    />
-                  )}
-                </FormField>
-              </div>
+              <FormField label="Brand or product">
+                {(inputProps) => (
+                  <input
+                    {...inputProps}
+                    value={draft.brand}
+                    onChange={(e) => setDraft({ ...draft, brand: e.target.value })}
+                    placeholder="e.g. Kirkland, Cashmere"
+                    disabled={packBusy}
+                  />
+                )}
+              </FormField>
+              <p className="stock-form-note">
+                Add this if you buy the same item from more than one brand, so each brand’s stock is
+                tracked separately. Where you bought it from is recorded when you receive stock.
+              </p>
               {packError ? (
                 <p className="form-banner error" role="alert">
                   {packError}

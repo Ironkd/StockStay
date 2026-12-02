@@ -212,4 +212,13 @@ describe("HomePage", () => {
     expect(screen.queryByText("#INV-12")).not.toBeInTheDocument();
     expect(screen.getByText("#INV-1")).toBeInTheDocument();
   });
+
+  it("nudges new teams to receive stock in plain words, with the receive shortcut", async () => {
+    renderHomePage();
+    const card = await screen.findByRole("button", {
+      name: "Receive stock because nothing is in stock yet",
+    });
+    expect(card).toHaveTextContent("Nothing in stock yet. Receive some");
+    expect(card.textContent).not.toMatch(/packs on hand/i);
+  });
 });

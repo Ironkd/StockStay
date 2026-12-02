@@ -158,7 +158,8 @@ describe("E4 / E5 receive, replenish, return", () => {
         .send({
           supplyItemId: supply.id,
           name: `SKU-${i}`,
-          packSize: 1,
+          // Distinct pack sizes: identical item + brand + size is rejected as a duplicate pack.
+          packSize: i + 1,
           purchasePrice: 1,
         });
       if (res.status === 403) {

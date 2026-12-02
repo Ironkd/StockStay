@@ -7,9 +7,9 @@ const RESOURCE_LABELS: Record<string, string> = {
   properties: "properties",
   users: "users",
   stockLocations: "stock locations",
-  supplyItems: "supply items",
-  skus: "SKUs",
-  inventoryItems: "inventory items",
+  supplyItems: "items",
+  skus: "pack types",
+  inventoryItems: "items in stock",
 };
 
 type Props = {

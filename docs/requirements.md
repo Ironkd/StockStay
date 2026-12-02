@@ -375,7 +375,8 @@ Purchasable package variant linked to a Supply Item. **Team-shared** catalogue d
 |--------------------|-------|
 | supplyItemId | FK to SupplyItem |
 | name | e.g. "Kirkland Pacific Bold" (unique per team) |
-| supplier | Optional (Costco, Amazon, etc.) |
+| brand | Optional brand/product (e.g. Kirkland, Cashmere). **A pack is identified by supply item + brand + pack size**; duplicates are refused (`DUPLICATE_PACK`) so stock is never split or merged by accident (1.10) |
+| supplier | Legacy/optional. “Bought from” is now recorded **per receipt** (`StockTransaction.supplier`), since the same pack can be bought from several suppliers (1.10) |
 | packSize | Base units per pack (e.g. 100) |
 | purchasePrice | Catalogue default cost per pack. **Optional until the SKU is first received** (1.10); set by the first receipt |
 | unitRate | Catalogue default: purchasePrice / packSize. Null while the SKU has no price; replenishment from an unpriced SKU is refused (`PRICE_MISSING`) rather than billing $0 |
@@ -554,7 +555,7 @@ Each operation is documented with: **preconditions**, **steps**, **postcondition
 | | |
 |---|---|
 | **Preconditions** | SKU exists (team catalogue); stock location selected; user has stock access |
-| **Steps** | **Bulk receive grid** (1.10): add one or more rows — item → pack (existing, or a new pack size) → packs received → **purchase price** (defaults to location last price, else catalogue default; **required** when the pack has never been priced) — set one **purchase date** (defaults to today) → confirm. A new pack size creates its SKU automatically (or reuses an existing SKU with the same pack size). All rows succeed or none do (`POST /api/stock-intake`); errors are reported per row |
+| **Steps** | **Bulk receive grid** (1.10): add one or more rows — item → pack (existing, or a new pack size) → packs received → **purchase price** (defaults to location last price, else catalogue default; **required** when the pack has never been priced) — set one **purchase date** (defaults to today) → confirm. A new brand/pack size creates its SKU automatically (or reuses the item’s existing SKU with the same brand and pack size). **Bought from** is set once per receipt. All rows succeed or none do (`POST /api/stock-intake`); errors are reported per row |
 | **Postconditions** | StockOnHand for `(sku, location)` created if needed and incremented; SOH `lastPurchasePrice` / `lastUnitRate` updated; SKU catalogue defaults refreshed; StockTransaction (type: receipt) created with `unitPrice` + `effectiveAt` |
 | **Audit** | StockTransaction with positive delta, pack price paid, and business purchase date |
 | **Billing** | None — receiving stock is not billable to client. Future replenish bill-backs use the location’s last unit rate (past ReplenishmentLines unchanged — BR-5). |
@@ -564,7 +565,7 @@ Each operation is documented with: **preconditions**, **steps**, **postcondition
 | | |
 |---|---|
 | **Preconditions** | SKU exists; user has access |
-| **Steps** | Enter adjustment quantity (+/−) and reason code |
+| **Steps** | From the pack row (or the item menu → **Adjust stock**): choose **Recount** (enter what is actually there), **Remove some** or **Add some**; pick a reason (e.g. Used up, Damaged or expired, Lost or missing, Recounted the shelf); optional note. The change is previewed (“from 3 packs to 2.5 packs”) before saving, and can be entered in packs or loose items (1.10) |
 | **Postconditions** | StockOnHand updated via StockTransaction (type: adjustment) |
 | **Audit** | StockTransaction with reason |
 | **Billing** | None |
@@ -1216,4 +1217,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.7 | 2026-08-03 | Probable | Appendix A #13: Section 8 test harness (API/unit/RTL + CI); Playwright deferred; `docs/test-matrix.md` |
 | 1.8 | 2026-08-03 | Probable | Appendix A #14: PITR runbook (`docs/pitr-recovery.md`); Vite 6.4.3 / Vitest 1.6.1 / Prisma 7.9.1 within-major hygiene |
 | 1.9 | 2026-08-03 | Probable | Pre-launch hardening: security ACL (`allowedPropertyIds`, owner-only property update/delete), Decimal invoices, dependency majors, API route split, UX polish; Categories / Organization / UserMembership / BR-10–12 marked Done; post-launch gaps remain (E4-3 bulk import, E4-6 locale units, E7-4/E7-6 reports, NFR-14 event logs) |
-| 1.10 | 2026-12-01 | Probable | Stock UX overhaul (David’s feedback): single-screen Stock view (tabs removed, Activity under More); bulk receive grid + `POST /api/stock-intake`; common-items catalogue + `POST /api/supply-items/bulk`; category dropdown with server-side case canonicalisation; plain-language counting unit and “Items in each pack” wording; SKU price optional until first receipt (nullable `Sku.purchasePrice`/`unitRate`; `PRICE_MISSING` guard on replenishment); stories E2-13, E2-14, E4-9, E4-10 |
+| 1.10 | 2026-12-01 | Probable | Stock UX overhaul (David’s feedback): single-screen Stock view (tabs removed, Activity under More); bulk receive grid + `POST /api/stock-intake`; common-items catalogue + `POST /api/supply-items/bulk`; category dropdown with server-side case canonicalisation; plain-language counting unit and “Items in each pack” wording; SKU price optional until first receipt (nullable `Sku.purchasePrice`/`unitRate`; `PRICE_MISSING` guard on replenishment); stories E2-13, E2-14, E4-9, E4-10; packs identified by item + brand + size (`Sku.brand`, `DUPLICATE_PACK`, generated names); supplier recorded per receipt (`StockTransaction.supplier`); Adjust stock UI (SL-5); plain-language Replenish/Transfer/Return dialogs and property “Keep stocked at / sent since the last invoice” (no “SKU”, “base qty”, “par quantity” jargon); containers × size pack entry; remaining jargon removed (Reports/Shopping list “Reorder when below” with units, “pack types” instead of SKUs in plans/limits/messages, Home “Nothing in stock yet”, receive grid “How many bought” with what it counts) |

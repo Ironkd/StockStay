@@ -313,7 +313,10 @@ export type Sku = {
   teamId: string;
   supplyItemId: string;
   name: string;
+  /** Legacy; "bought from" is now recorded per receipt (StockTransaction.supplier). */
   supplier: string | null;
+  /** Brand or product that tells same-sized packs apart (e.g. "Kirkland"). Part of a pack's identity. */
+  brand: string | null;
   packSize: string;
   /** null until the SKU's first receipt (or until a price is set). */
   purchasePrice: string | null;
@@ -329,11 +332,13 @@ export type Sku = {
 };
 
 export type SkuFormValues = {
-  name: string;
+  /** Optional: generated from the item, brand and pack size when omitted. */
+  name?: string;
   supplyItemId: string;
   /** Optional: also create a zero SOH row at this location */
   stockLocationId?: string;
   supplier?: string | null;
+  brand?: string | null;
   packSize: number | string;
   /** Optional: a price is only required when stock is received. */
   purchasePrice?: number | string | null;
@@ -344,6 +349,8 @@ export type StockIntakeRow = {
   skuId?: string;
   supplyItemId?: string;
   packSize?: number | string;
+  /** Brand or product for a new pack; same size + different brand is a different pack. */
+  brand?: string;
   supplier?: string;
   quantity: number | string;
   purchasePrice?: number | string;
@@ -455,6 +462,8 @@ export type StockTransaction = {
   reason: string | null;
   /** Business date (purchase date on receipts) */
   effectiveAt?: string | null;
+  /** Where a receipt was bought from (receipts only). */
+  supplier?: string | null;
   /** Pack purchase price on receipt */
   unitPrice?: string | null;
   createdByUserId: string | null;

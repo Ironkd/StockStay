@@ -11,6 +11,7 @@
 import crypto from "crypto";
 import { prisma } from "./db.js";
 import { Decimal } from "./decimalUtil.js";
+import { autoSkuName, normalizeBrand, sameBrand, uniqueSkuName } from "./skuNaming.js";
 import {
   LedgerValidationError,
   parsePurchasedAt,
@@ -41,21 +42,16 @@ export class IntakePlanLimitError extends Error {
   }
 }
 
+function resolvedSupplier(row, fallback) {
+  const own = typeof row?.supplier === "string" ? row.supplier.trim() : "";
+  if (own) return own;
+  return typeof fallback === "string" && fallback.trim() ? fallback.trim() : null;
+}
+
 function parseNumber(value) {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : NaN;
-}
-
-function formatPackSize(packSize) {
-  // 24 -> "24", 0.5 -> "0.5", trailing zeros trimmed.
-  return new Decimal(packSize).toDecimalPlaces(6).toString();
-}
-
-function defaultSkuName(itemName, packSize) {
-  return packSize.eq(1)
-    ? `${itemName} (single)`
-    : `${itemName} (pack of ${formatPackSize(packSize)})`;
 }
 
 /**
@@ -63,6 +59,7 @@ function defaultSkuName(itemName, packSize) {
  * @param {string} params.teamId
  * @param {string} params.stockLocationId
  * @param {string} [params.purchasedAt]
+ * @param {string} [params.supplier] where the whole receipt was bought from (rows may override)
  * @param {Array<object>} params.rows
  * @param {string} [params.userId]
  * @param {(newSkuCount: number) => Promise<{ allowed: boolean }>} [params.checkSkuLimit]
@@ -71,6 +68,7 @@ export async function receiveStockBatch({
   teamId,
   stockLocationId,
   purchasedAt,
+  supplier: defaultSupplier,
   rows,
   userId,
   checkSkuLimit,
@@ -101,7 +99,10 @@ export async function receiveStockBatch({
       const itemIds = [...new Set(rows.map((r) => r?.supplyItemId).filter(Boolean))];
       const [skus, items, itemSkus, sohs] = await Promise.all([
         tx.sku.findMany({ where: { id: { in: skuIds }, teamId } }),
-        tx.supplyItem.findMany({ where: { id: { in: itemIds }, teamId } }),
+        tx.supplyItem.findMany({
+          where: { id: { in: itemIds }, teamId },
+          include: { baseUnit: { select: { code: true } } },
+        }),
         tx.sku.findMany({
           where: { supplyItemId: { in: itemIds }, teamId, archivedAt: null },
         }),
@@ -146,22 +147,21 @@ export async function receiveStockBatch({
               fail(index, "packSize", "Enter how many items are in each pack.");
             } else {
               const packSize = new Decimal(pack);
-              sku = itemSkus.find((s) => new Decimal(s.packSize).eq(packSize)) || null;
+              const brand = normalizeBrand(row.brand);
+              // A pack is item + brand + pack size: same size from a different brand is a new SKU.
+              sku =
+                itemSkus.find(
+                  (s) => new Decimal(s.packSize).eq(packSize) && sameBrand(s.brand, brand)
+                ) || null;
               if (!sku) {
-                createKey = `${item.id}|${packSize.toString()}`;
+                createKey = `${item.id}|${(brand ?? "").toLowerCase()}|${packSize.toString()}`;
                 if (!toCreate.has(createKey)) {
                   toCreate.set(createKey, {
                     supplyItemId: item.id,
                     itemName: item.name,
+                    unitCode: item.baseUnit?.code,
                     packSize,
-                    skuName:
-                      typeof row.skuName === "string" && row.skuName.trim()
-                        ? row.skuName.trim()
-                        : null,
-                    supplier:
-                      typeof row.supplier === "string" && row.supplier.trim()
-                        ? row.supplier.trim()
-                        : null,
+                    brand,
                   });
                 }
               }
@@ -194,30 +194,24 @@ export async function receiveStockBatch({
 
       // Pass 2: create the missing SKUs (unique, readable names).
       const created = new Map();
-      if (toCreate.size > 0) {
-        const existingNames = new Set(
-          (await tx.sku.findMany({ where: { teamId }, select: { name: true } })).map(
-            (s) => s.name
-          )
+      for (const [key, spec] of toCreate) {
+        const name = await uniqueSkuName(
+          tx,
+          teamId,
+          autoSkuName(spec.itemName, spec.brand, spec.packSize, spec.unitCode)
         );
-        for (const [key, spec] of toCreate) {
-          const base = spec.skuName || defaultSkuName(spec.itemName, spec.packSize);
-          let name = base;
-          for (let n = 2; existingNames.has(name); n += 1) name = `${base} (${n})`;
-          existingNames.add(name);
-          const sku = await tx.sku.create({
-            data: {
-              teamId,
-              supplyItemId: spec.supplyItemId,
-              name,
-              supplier: spec.supplier,
-              packSize: spec.packSize,
-              purchasePrice: null,
-              unitRate: null,
-            },
-          });
-          created.set(key, sku);
-        }
+        const sku = await tx.sku.create({
+          data: {
+            teamId,
+            supplyItemId: spec.supplyItemId,
+            name,
+            brand: spec.brand,
+            packSize: spec.packSize,
+            purchasePrice: null,
+            unitRate: null,
+          },
+        });
+        created.set(key, sku);
       }
 
       // Pass 3: receive.
@@ -231,6 +225,7 @@ export async function receiveStockBatch({
           packQty: r.qty,
           purchasePrice: r.price ?? undefined,
           effectiveAt,
+          supplier: resolvedSupplier(rows[r.index], defaultSupplier),
           postingId,
           userId,
           referenceType: "stock_intake",

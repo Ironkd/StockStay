@@ -24,8 +24,9 @@ import {
   type BulkReceivePrefill,
 } from "../../components/stock/BulkReceiveModal";
 import { ActivityModal } from "../../components/stock/ActivityModal";
+import { AdjustStockModal } from "../../components/stock/AdjustStockModal";
 import { isCategoryVisible } from "../../utils/stockLocationVisibility";
-import { describePack, unitWord } from "../../utils/units";
+import { packLabel, unitWord } from "../../utils/units";
 import { formatCurrency, formatQty } from "../../utils/format";
 
 export const UNCATEGORIZED_LABEL = "Uncategorized Items";
@@ -80,6 +81,7 @@ export const LocationStockView: React.FC<Props> = ({
   const [showCommon, setShowCommon] = useState(false);
   const [receive, setReceive] = useState<{ prefill?: BulkReceivePrefill[] } | null>(null);
   const [activity, setActivity] = useState<{ itemId?: string } | null>(null);
+  const [adjust, setAdjust] = useState<{ row: ItemRowData; skuId?: string } | null>(null);
   const [editingLocation, setEditingLocation] = useState<StockLocation | null>(null);
 
   const reload = useCallback(async () => {
@@ -142,7 +144,9 @@ export const LocationStockView: React.FC<Props> = ({
     }
     return visibleItems.map((item) => {
       const itemSkus = (skusByItem.get(item.id) || []).sort(
-        (a, b) => Number(a.packSize) - Number(b.packSize)
+        (a, b) =>
+          (a.brand || "").localeCompare(b.brand || "", undefined, { sensitivity: "base" }) ||
+          Number(a.packSize) - Number(b.packSize)
       );
       let packs = 0;
       let base = 0;
@@ -249,6 +253,12 @@ export const LocationStockView: React.FC<Props> = ({
     );
   };
 
+  const handleAdjusted = async () => {
+    setAdjust(null);
+    await reload();
+    toast.success("Stock updated");
+  };
+
   const renderQty = (r: ItemRowData) => {
     if (!r.stocked) return <span className="stock-group-meta-muted">Not stocked yet</span>;
     const only = r.skus.length === 1 ? r.skus[0] : null;
@@ -257,8 +267,8 @@ export const LocationStockView: React.FC<Props> = ({
         {formatQty(r.base, 4)} {unitWord(r.unitCode, r.base)}
         <small>
           {only
-            ? `${formatQty(r.packs, 4)} × ${describePack(Number(only.packSize))}`
-            : `${r.skus.length} pack sizes`}
+            ? `${formatQty(r.packs, 4)} × ${packLabel(only, r.unitCode)}`
+            : `${r.skus.length} packs`}
           {r.reorderPoint > 0 ? ` · reorder at ${formatQty(r.reorderPoint, 4)}` : ""}
         </small>
       </>
@@ -449,6 +459,14 @@ export const LocationStockView: React.FC<Props> = ({
                                           label: "Add a pack",
                                           onSelect: () => setEditItem({ item: r.item, newPack: true }),
                                         },
+                                        ...(r.stocked
+                                          ? [
+                                              {
+                                                label: "Adjust stock",
+                                                onSelect: () => setAdjust({ row: r }),
+                                              },
+                                            ]
+                                          : []),
                                       ]
                                     : []),
                                   {
@@ -483,10 +501,7 @@ export const LocationStockView: React.FC<Props> = ({
                                       return (
                                         <tr key={sku.id}>
                                           <td>
-                                            {describePack(size)}
-                                            {sku.supplier ? (
-                                              <div className="checklist-label-meta">{sku.supplier}</div>
-                                            ) : null}
+                                            {packLabel(sku, r.unitCode)}
                                           </td>
                                           <td>
                                             {formatQty(packs, 4)} packs
@@ -503,18 +518,29 @@ export const LocationStockView: React.FC<Props> = ({
                                           </td>
                                           <td>
                                             {canWrite ? (
-                                              <Button
-                                                type="button"
-                                                variant="secondary"
-                                                size="sm"
-                                                onClick={() =>
-                                                  openReceive([
-                                                    { supplyItemId: r.item.id, skuId: sku.id },
-                                                  ])
-                                                }
-                                              >
-                                                Receive
-                                              </Button>
+                                              <div className="section-header-actions">
+                                                <Button
+                                                  type="button"
+                                                  variant="secondary"
+                                                  size="sm"
+                                                  onClick={() =>
+                                                    openReceive([
+                                                      { supplyItemId: r.item.id, skuId: sku.id },
+                                                    ])
+                                                  }
+                                                >
+                                                  Receive
+                                                </Button>
+                                                <Button
+                                                  type="button"
+                                                  variant="secondary"
+                                                  size="sm"
+                                                  aria-label={`Adjust ${packLabel(sku, r.unitCode)}`}
+                                                  onClick={() => setAdjust({ row: r, skuId: sku.id })}
+                                                >
+                                                  Adjust
+                                                </Button>
+                                              </div>
                                             ) : null}
                                           </td>
                                         </tr>
@@ -584,6 +610,19 @@ export const LocationStockView: React.FC<Props> = ({
           onItemCreated={async () => {
             await reload();
           }}
+        />
+      ) : null}
+
+      {adjust ? (
+        <AdjustStockModal
+          item={adjust.row.item}
+          unitCode={adjust.row.unitCode}
+          locationId={location.id}
+          locationName={location.name}
+          skus={adjust.row.skus}
+          initialSkuId={adjust.skuId}
+          onClose={() => setAdjust(null)}
+          onAdjusted={handleAdjusted}
         />
       ) : null}
 

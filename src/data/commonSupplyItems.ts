@@ -1,6 +1,8 @@
 /**
  * Starter catalogue offered to new accounts. Deliberately has no packs, SKUs or
  * prices: those are captured when stock is first received.
+ * Bottled and bagged goods are counted as individual items (one bottle = 1) so that people
+ * never have to think in ml or grams unless they choose "by volume/weight" themselves.
  * Review with David before launch; keep names unique (case-insensitive).
  */
 export type CommonSupplyItem = {
@@ -21,12 +23,12 @@ export const DEFAULT_CATEGORIES = [
 
 export const COMMON_SUPPLY_ITEMS: CommonSupplyItem[] = [
   // Cleaning
-  { name: "All-purpose cleaner", category: "Cleaning", unit: "ml" },
-  { name: "Glass cleaner", category: "Cleaning", unit: "ml" },
-  { name: "Bathroom cleaner", category: "Cleaning", unit: "ml" },
-  { name: "Toilet bowl cleaner", category: "Cleaning", unit: "ml" },
-  { name: "Floor cleaner", category: "Cleaning", unit: "ml" },
-  { name: "Bleach", category: "Cleaning", unit: "ml" },
+  { name: "All-purpose cleaner", category: "Cleaning", unit: "ea" },
+  { name: "Glass cleaner", category: "Cleaning", unit: "ea" },
+  { name: "Bathroom cleaner", category: "Cleaning", unit: "ea" },
+  { name: "Toilet bowl cleaner", category: "Cleaning", unit: "ea" },
+  { name: "Floor cleaner", category: "Cleaning", unit: "ea" },
+  { name: "Bleach", category: "Cleaning", unit: "ea" },
   { name: "Disinfectant wipes", category: "Cleaning", unit: "ea" },
   { name: "Sponges", category: "Cleaning", unit: "ea" },
   { name: "Microfibre cloths", category: "Cleaning", unit: "ea" },
@@ -35,32 +37,32 @@ export const COMMON_SUPPLY_ITEMS: CommonSupplyItem[] = [
 
   // Kitchen
   { name: "Coffee pods", category: "Kitchen", unit: "ea" },
-  { name: "Ground coffee", category: "Kitchen", unit: "g" },
+  { name: "Ground coffee", category: "Kitchen", unit: "ea" },
   { name: "Tea bags", category: "Kitchen", unit: "ea" },
   { name: "Sugar sachets", category: "Kitchen", unit: "ea" },
-  { name: "Dish soap", category: "Kitchen", unit: "ml" },
+  { name: "Dish soap", category: "Kitchen", unit: "ea" },
   { name: "Dishwasher tablets", category: "Kitchen", unit: "ea" },
   { name: "Paper towels", category: "Kitchen", unit: "ea" },
   { name: "Paper napkins", category: "Kitchen", unit: "ea" },
-  { name: "Cooking oil", category: "Kitchen", unit: "ml" },
-  { name: "Salt", category: "Kitchen", unit: "g" },
+  { name: "Cooking oil", category: "Kitchen", unit: "ea" },
+  { name: "Salt", category: "Kitchen", unit: "ea" },
   { name: "Aluminium foil", category: "Kitchen", unit: "ea" },
   { name: "Bottled water", category: "Kitchen", unit: "ea" },
 
   // Bathroom
   { name: "Toilet paper", category: "Bathroom", unit: "ea" },
   { name: "Tissues", category: "Bathroom", unit: "ea" },
-  { name: "Hand soap", category: "Bathroom", unit: "ml" },
-  { name: "Shampoo", category: "Bathroom", unit: "ml" },
-  { name: "Conditioner", category: "Bathroom", unit: "ml" },
-  { name: "Body wash", category: "Bathroom", unit: "ml" },
+  { name: "Hand soap", category: "Bathroom", unit: "ea" },
+  { name: "Shampoo", category: "Bathroom", unit: "ea" },
+  { name: "Conditioner", category: "Bathroom", unit: "ea" },
+  { name: "Body wash", category: "Bathroom", unit: "ea" },
   { name: "Bar soap", category: "Bathroom", unit: "ea" },
 
   // Laundry & linens
-  { name: "Laundry detergent", category: "Laundry & linens", unit: "ml" },
+  { name: "Laundry detergent", category: "Laundry & linens", unit: "ea" },
   { name: "Laundry pods", category: "Laundry & linens", unit: "ea" },
-  { name: "Fabric softener", category: "Laundry & linens", unit: "ml" },
-  { name: "Stain remover", category: "Laundry & linens", unit: "ml" },
+  { name: "Fabric softener", category: "Laundry & linens", unit: "ea" },
+  { name: "Stain remover", category: "Laundry & linens", unit: "ea" },
   { name: "Dryer sheets", category: "Laundry & linens", unit: "ea" },
   { name: "Bath towels", category: "Laundry & linens", unit: "ea" },
   { name: "Hand towels", category: "Laundry & linens", unit: "ea" },

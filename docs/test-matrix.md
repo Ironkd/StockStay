@@ -27,7 +27,7 @@ Frontend: `npm test -- --run` from repo root.
 | E2-7 | covered | `e2-catalogue.test.js` |
 | E2-8 | covered | `SupplyItem.category` string field (not localStorage); catalogue create/update in `e2-catalogue.test.js` |
 | E2-9 | covered | `e2-catalogue.test.js` |
-| E2-10 | covered | `e2-catalogue.test.js` |
+| E2-10 | covered | `e2-catalogue.test.js` (API); `src/components/stock/AdjustStockModal.test.tsx` and `LocationStockView.test.tsx` (UI: recount/remove/add, reasons, validation) |
 | E2-11 | covered | `e2-catalogue.test.js` archive |
 | E2-12 | covered | `e2-catalogue.test.js` low-stock |
 | E2-13 | covered | `server/tests/api/stock-ux-overhaul.test.js` (bulk supply items: dedupe, plan limit); `src/data/commonSupplyItems.test.ts`; `LocationStockView.test.tsx` (empty-state flow) |

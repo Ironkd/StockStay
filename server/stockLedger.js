@@ -145,6 +145,7 @@ async function applyEntriesInTx(tx, entries, { postingId, userId, referenceType,
         reason: entry.reason ?? null,
         effectiveAt: entry.effectiveAt ?? null,
         unitPrice: entry.unitPrice ?? null,
+        supplier: entry.supplier ?? null,
         createdByUserId: userId ?? null,
       },
     });
@@ -220,10 +221,10 @@ async function resolveStockOnHandForSku(
     where: { id: skuId },
   });
   if (!sku || sku.teamId !== teamId) {
-    throw new LedgerValidationError("SKU not found for team");
+    throw new LedgerValidationError("Pack not found");
   }
   if (sku.archivedAt) {
-    throw new LedgerValidationError("SKU is archived");
+    throw new LedgerValidationError("That pack has been archived");
   }
   const location = await db.stockLocation.findFirst({
     where: { id: stockLocationId, teamId, archivedAt: null },
@@ -237,7 +238,7 @@ async function resolveStockOnHandForSku(
   });
   if (!stockOnHand) {
     if (!createIfMissing) {
-      throw new LedgerValidationError("SKU is not stocked at this location");
+      throw new LedgerValidationError("That pack isn’t stocked at this location");
     }
     stockOnHand = await db.stockOnHand.create({
       data: {
@@ -285,6 +286,7 @@ export async function receiveStockInTx(
     packQty,
     purchasePrice,
     effectiveAt,
+    supplier,
     postingId,
     userId,
     referenceType,
@@ -341,6 +343,7 @@ export async function receiveStockInTx(
         quantityDelta: qty,
         transactionType: "receipt",
         unitPrice: price,
+        supplier: typeof supplier === "string" && supplier.trim() ? supplier.trim() : null,
         effectiveAt: effectiveAt ?? new Date(),
       },
     ],
@@ -360,6 +363,7 @@ export async function receiveStock({
   packQty,
   purchasePrice,
   purchasedAt,
+  supplier,
   userId,
   referenceType,
   referenceId,
@@ -373,6 +377,7 @@ export async function receiveStock({
       packQty,
       purchasePrice,
       effectiveAt,
+      supplier,
       userId,
       referenceType,
       referenceId,

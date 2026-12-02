@@ -31,4 +31,8 @@ describe("common supply items", () => {
       expect(Object.keys(item).sort()).toEqual(["category", "name", "unit"]);
     }
   });
+
+  it("counts every starter item as individual items, so new users never meet ml or grams", () => {
+    expect(COMMON_SUPPLY_ITEMS.every((i) => i.unit === "ea")).toBe(true);
+  });
 });

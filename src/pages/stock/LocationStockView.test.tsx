@@ -15,6 +15,7 @@ const getItemsMock = vi.fn();
 const getSkusMock = vi.fn();
 const getThresholdsMock = vi.fn();
 const getTransactionsMock = vi.fn();
+const adjustMock = vi.fn();
 let canWrite = true;
 
 vi.mock("../../services/catalogueApi", () => ({
@@ -24,7 +25,12 @@ vi.mock("../../services/catalogueApi", () => ({
     createBulk: vi.fn(),
     update: vi.fn(),
   },
-  skusApi: { getAll: (...a: unknown[]) => getSkusMock(...a), create: vi.fn(), update: vi.fn() },
+  skusApi: {
+    getAll: (...a: unknown[]) => getSkusMock(...a),
+    create: vi.fn(),
+    update: vi.fn(),
+    adjust: (...a: unknown[]) => adjustMock(...a),
+  },
   locationSupplyThresholdsApi: {
     listByLocation: (...a: unknown[]) => getThresholdsMock(...a),
     upsert: vi.fn(),
@@ -234,5 +240,73 @@ describe("LocationStockView (single screen)", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText("Sponges")).toBeInTheDocument());
+  });
+
+  it("keeps brands of the same size apart, each with its own stock", async () => {
+    getSkusMock.mockResolvedValue([
+      { ...sku("s-k", "i-sponge", 40, 2, "25.0000"), brand: "Kirkland" },
+      { ...sku("s-c", "i-sponge", 40, 3, "30.0000"), brand: "Cashmere" },
+    ]);
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Sponges");
+
+    // Collapsed summary names how many packs, not a merged guess.
+    expect(screen.getByText(/2 packs/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Sponges, show packs/ }));
+    const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    const kirkland = rows.find((r) => r.includes("Kirkland · pack of 40"));
+    const cashmere = rows.find((r) => r.includes("Cashmere · pack of 40"));
+    expect(kirkland).toMatch(/2 packs/);
+    expect(cashmere).toMatch(/3 packs/);
+    // Sorted by brand.
+    expect(rows.indexOf(cashmere!)).toBeLessThan(rows.indexOf(kirkland!));
+  });
+
+  it("lets you correct a count from the pack row, and refreshes afterwards", async () => {
+    adjustMock.mockResolvedValue({});
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Sponges");
+    await user.click(screen.getByRole("button", { name: /Sponges, show packs/ }));
+
+    await user.click(screen.getByRole("button", { name: "Adjust pack of 10" }));
+    const dialog = await screen.findByRole("dialog", { name: /Adjust stock · Sponges/ });
+    await user.type(within(dialog).getByLabelText(/How many packs are there now/), "2");
+    await user.click(within(dialog).getByRole("button", { name: "Update stock" }));
+
+    await waitFor(() =>
+      expect(adjustMock).toHaveBeenCalledWith("s-sponge", {
+        stockLocationId: "loc-1",
+        quantityDelta: -1,
+        reason: "Recounted the shelf",
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Adjust stock/ })).not.toBeInTheDocument());
+    // Reloaded the list after saving.
+    expect(getSkusMock.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("offers Adjust stock in the item menu only when there is stock", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Sponges");
+    await user.click(document.querySelector('summary[aria-label="Actions for Sponges"]')!);
+    expect(screen.getAllByRole("menuitem", { name: "Adjust stock" }).length).toBe(1);
+
+    await user.click(document.querySelector('summary[aria-label="Actions for Bleach"]')!);
+    // Bleach has no stock here, so it has no Adjust entry.
+    const bleachMenu = document.querySelector('summary[aria-label="Actions for Bleach"]')!.parentElement!;
+    expect(within(bleachMenu as HTMLElement).queryByRole("menuitem", { name: "Adjust stock" })).not.toBeInTheDocument();
+  });
+
+  it("hides Adjust from read-only users", async () => {
+    canWrite = false;
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Sponges");
+    await user.click(screen.getByRole("button", { name: /Sponges, show packs/ }));
+    expect(screen.queryByRole("button", { name: /Adjust/ })).not.toBeInTheDocument();
   });
 });
