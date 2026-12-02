@@ -14,3 +14,7 @@ export type { TabItem } from "./Tabs";
 export { FormField } from "./FormField";
 export { ActionMenu } from "./ActionMenu";
 export type { ActionMenuItem } from "./ActionMenu";
+export { Combobox } from "./Combobox";
+export type { ComboboxOption } from "./Combobox";
+export { ChoiceGroup } from "./ChoiceGroup";
+export type { ChoiceOption } from "./ChoiceGroup";

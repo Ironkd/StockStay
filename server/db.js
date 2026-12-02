@@ -1073,6 +1073,30 @@ export const supplyItemOps = {
     return mapSupplyItem(row);
   },
 
+  /** Names (any case) already taken on the team, including archived items. */
+  async findNamesByTeam(teamId) {
+    const rows = await prisma.supplyItem.findMany({ where: { teamId }, select: { name: true } });
+    return rows.map((r) => r.name);
+  },
+
+  /** Create several supply items atomically. */
+  async createMany(teamId, items) {
+    const rows = await prisma.$transaction(
+      items.map((data) =>
+        prisma.supplyItem.create({
+          data: {
+            teamId,
+            name: data.name,
+            category: data.category ?? "",
+            baseUnitId: data.baseUnitId,
+          },
+          include: { baseUnit: true },
+        })
+      )
+    );
+    return rows.map(mapSupplyItem);
+  },
+
   async update(id, data) {
     const row = await prisma.supplyItem.update({
       where: { id },

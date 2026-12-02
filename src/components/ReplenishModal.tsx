@@ -331,7 +331,13 @@ export const ReplenishModal: React.FC<Props> = ({
                     Packs used ≈ {packQtyPreview(base, packSize)}
                     {onHand != null ? ` · on hand ${onHand.toFixed(4)}` : ""}
                     {" · "}
-                    Est. bill-back ${formatMoney(lineBill)}
+                    {sku.unitRate == null && sku.stockOnHand?.lastUnitRate == null ? (
+                      <span className="stock-no-price">
+                        No price yet. Receive stock with a price before billing this item.
+                      </span>
+                    ) : (
+                      <>Est. bill-back ${formatMoney(lineBill)}</>
+                    )}
                   </div>
                 )}
               </div>

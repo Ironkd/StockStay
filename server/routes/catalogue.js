@@ -13,6 +13,11 @@ import {
   stockTransactionOps,
 } from "../stockLedger.js";
 import { computeUnitRate } from "../decimalUtil.js";
+import {
+  receiveStockBatch,
+  IntakeValidationError,
+  IntakePlanLimitError,
+} from "../stockIntake.js";
 import { mapStockDomainError } from "../middleware/catalogueAuth.js";
 import {
   canCreateResource,
@@ -38,6 +43,10 @@ function isUniqueConstraintError(error) {
   return error?.code === "P2002";
 }
 
+function isBlank(value) {
+  return value === null || value === undefined || value === "";
+}
+
 function parseDecimalInput(value, fieldName) {
   if (value === null || value === undefined || value === "") {
     return { error: `${fieldName} is required` };
@@ -47,6 +56,20 @@ function parseDecimalInput(value, fieldName) {
     return { error: `${fieldName} must be a number` };
   }
   return { value: n };
+}
+
+/**
+ * Categories are free text, so "cleaning" and "Cleaning" would otherwise become
+ * two categories. Reuse the spelling already in use for a case-insensitive match.
+ */
+async function canonicalCategory(teamId, raw) {
+  const category = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+  if (!category) return "";
+  const items = await supplyItemOps.findAllByTeam(teamId, { includeArchived: true });
+  const match = items.find(
+    (i) => i.category && i.category.toLowerCase() === category.toLowerCase()
+  );
+  return match ? match.category : category;
 }
 
 app.get("/api/units-of-measure", authenticateToken, requireCatalogueRead, async (req, res) => {
@@ -268,7 +291,7 @@ app.post("/api/supply-items", authenticateToken, requireCatalogueWrite, async (r
     const item = await supplyItemOps.create({
       teamId: req.currentUser.teamId,
       name,
-      category: typeof req.body?.category === "string" ? req.body.category.trim() : "",
+      category: await canonicalCategory(req.currentUser.teamId, req.body?.category),
       baseUnitId,
       defaultReorderPoint: reorderPoint.value,
       defaultReorderQuantity: reorderQty.value,
@@ -280,6 +303,79 @@ app.post("/api/supply-items", authenticateToken, requireCatalogueWrite, async (r
     }
     console.error("Error creating supply item:", error);
     res.status(500).json({ message: "Error creating supply item" });
+  }
+});
+
+app.post("/api/supply-items/bulk", authenticateToken, requireCatalogueWrite, async (req, res) => {
+  try {
+    const input = Array.isArray(req.body?.items) ? req.body.items : null;
+    if (!input || input.length === 0) {
+      return res.status(400).json({ message: "Choose at least one item to add." });
+    }
+    if (input.length > 200) {
+      return res.status(400).json({ message: "You can add at most 200 items at once." });
+    }
+    const teamId = req.currentUser.teamId;
+    const units = await unitOfMeasureOps.findAll();
+    const unitIds = new Set(units.map((u) => u.id));
+    const taken = new Set((await supplyItemOps.findNamesByTeam(teamId)).map((n) => n.toLowerCase()));
+    const toCreate = [];
+    const skipped = [];
+    for (const raw of input) {
+      const name = typeof raw?.name === "string" ? raw.name.trim().replace(/\s+/g, " ") : "";
+      if (!name) {
+        return res.status(400).json({ message: "Every item needs a name." });
+      }
+      if (typeof raw?.baseUnitId !== "string" || !unitIds.has(raw.baseUnitId)) {
+        return res.status(400).json({ message: `Invalid unit for ${name}.` });
+      }
+      if (taken.has(name.toLowerCase())) {
+        skipped.push({ name, reason: "exists" });
+        continue;
+      }
+      taken.add(name.toLowerCase());
+      toCreate.push({ name, category: raw.category, baseUnitId: raw.baseUnitId });
+    }
+    if (toCreate.length > 0) {
+      const ctx = await ensureMembershipContext(req.user.id);
+      if (!ctx?.organization) {
+        return res.status(404).json({ message: "Organization not found." });
+      }
+      const currentCount = await supplyItemOps.countActiveByTeam(teamId);
+      // canCreateResource(count) allows one more; N more fit iff count + N - 1 is allowed.
+      const check = canCreateResource(ctx.organization, "supplyItems", currentCount + toCreate.length - 1);
+      if (!check.allowed) {
+        const remaining = Math.max(0, check.max - currentCount);
+        return res.status(403).json({
+          ...toPlanLimitResponse(
+            { ...check, used: currentCount },
+            remaining === 0
+              ? `Supply items limit reached (${currentCount}/${check.max}). Upgrade your plan to add more.`
+              : `Your plan has room for ${remaining} more supply item${remaining === 1 ? "" : "s"}, but you selected ${toCreate.length}. Deselect some or upgrade your plan.`
+          ),
+          remaining,
+        });
+      }
+      // Reuse existing category spellings (case-insensitive), including within this batch.
+      const spelled = new Map();
+      for (const item of await supplyItemOps.findAllByTeam(teamId, { includeArchived: true })) {
+        if (item.category) spelled.set(item.category.toLowerCase(), item.category);
+      }
+      for (const item of toCreate) {
+        const cat = typeof item.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
+        const key = cat.toLowerCase();
+        if (cat && !spelled.has(key)) spelled.set(key, cat);
+        item.category = cat ? spelled.get(key) : "";
+      }
+    }
+    const created = toCreate.length > 0 ? await supplyItemOps.createMany(teamId, toCreate) : [];
+    res.status(201).json({ created, skipped });
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return res.status(409).json({ message: "One of these items already exists." });
+    }
+    console.error("Error bulk creating supply items:", error);
+    res.status(500).json({ message: "Error creating supply items" });
   }
 });
 
@@ -307,7 +403,7 @@ app.patch("/api/supply-items/:id", authenticateToken, requireCatalogueWrite, asy
       updates.name = req.body.name.trim();
     }
     if (typeof req.body?.category === "string") {
-      updates.category = req.body.category.trim();
+      updates.category = await canonicalCategory(req.currentUser.teamId, req.body.category);
     }
     if (typeof req.body?.baseUnitId === "string" && req.body.baseUnitId) {
       const unit = await unitOfMeasureOps.findById(req.body.baseUnitId);
@@ -402,12 +498,19 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     if (!(packSize.value > 0)) {
       return res.status(400).json({ message: "packSize must be greater than zero." });
     }
-    const purchasePrice = parseDecimalInput(req.body?.purchasePrice, "purchasePrice");
-    if (purchasePrice.error) return res.status(400).json({ message: purchasePrice.error });
-    if (purchasePrice.value < 0) {
-      return res.status(400).json({ message: "purchasePrice cannot be negative." });
+    // Price is optional: it is set when stock is first received.
+    const hasPrice = !isBlank(req.body?.purchasePrice);
+    let purchasePrice = null;
+    if (hasPrice) {
+      const parsed = parseDecimalInput(req.body.purchasePrice, "purchasePrice");
+      if (parsed.error) return res.status(400).json({ message: parsed.error });
+      if (parsed.value < 0) {
+        return res.status(400).json({ message: "purchasePrice cannot be negative." });
+      }
+      purchasePrice = parsed.value;
     }
-    const unitRate = computeUnitRate(purchasePrice.value, packSize.value).toString();
+    const unitRate =
+      purchasePrice === null ? null : computeUnitRate(purchasePrice, packSize.value).toString();
     const stockLocationId =
       typeof req.body?.stockLocationId === "string" ? req.body.stockLocationId.trim() : "";
     if (stockLocationId) {
@@ -423,7 +526,7 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
       supplier:
         typeof req.body?.supplier === "string" ? req.body.supplier.trim() || null : null,
       packSize: packSize.value,
-      purchasePrice: purchasePrice.value,
+      purchasePrice,
       unitRate,
     });
     if (stockLocationId) {
@@ -471,7 +574,7 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
           : String(req.body.supplier).trim();
     }
     let nextPackSize = Number(existing.packSize);
-    let nextPurchasePrice = Number(existing.purchasePrice);
+    let nextPurchasePrice = existing.purchasePrice == null ? null : Number(existing.purchasePrice);
     let recomputeRate = false;
     if (req.body?.packSize !== undefined) {
       const parsed = parseDecimalInput(req.body.packSize, "packSize");
@@ -484,17 +587,26 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
       recomputeRate = true;
     }
     if (req.body?.purchasePrice !== undefined) {
-      const parsed = parseDecimalInput(req.body.purchasePrice, "purchasePrice");
-      if (parsed.error) return res.status(400).json({ message: parsed.error });
-      if (parsed.value < 0) {
-        return res.status(400).json({ message: "purchasePrice cannot be negative." });
+      if (isBlank(req.body.purchasePrice)) {
+        // Clearing the price puts the SKU back to "not priced yet".
+        updates.purchasePrice = null;
+        nextPurchasePrice = null;
+      } else {
+        const parsed = parseDecimalInput(req.body.purchasePrice, "purchasePrice");
+        if (parsed.error) return res.status(400).json({ message: parsed.error });
+        if (parsed.value < 0) {
+          return res.status(400).json({ message: "purchasePrice cannot be negative." });
+        }
+        updates.purchasePrice = parsed.value;
+        nextPurchasePrice = parsed.value;
       }
-      updates.purchasePrice = parsed.value;
-      nextPurchasePrice = parsed.value;
       recomputeRate = true;
     }
     if (recomputeRate) {
-      updates.unitRate = computeUnitRate(nextPurchasePrice, nextPackSize).toString();
+      updates.unitRate =
+        nextPurchasePrice === null
+          ? null
+          : computeUnitRate(nextPurchasePrice, nextPackSize).toString();
     }
     if (req.body?.archived === true) {
       updates.archivedAt = existing.archivedAt || new Date();
@@ -575,6 +687,54 @@ app.post("/api/skus/:id/receive", authenticateToken, requireCatalogueWrite, asyn
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error receiving stock:", error);
+    res.status(500).json({ message: "Error receiving stock" });
+  }
+});
+
+app.post("/api/stock-intake", authenticateToken, requireCatalogueWrite, async (req, res) => {
+  try {
+    const stockLocationId =
+      typeof req.body?.stockLocationId === "string" ? req.body.stockLocationId.trim() : "";
+    if (!stockLocationId) {
+      return res.status(400).json({ message: "stockLocationId is required." });
+    }
+    const teamId = req.currentUser.teamId;
+    const result = await receiveStockBatch({
+      teamId,
+      stockLocationId,
+      purchasedAt:
+        typeof req.body?.purchasedAt === "string" && req.body.purchasedAt.trim()
+          ? req.body.purchasedAt.trim()
+          : undefined,
+      rows: req.body?.rows,
+      userId: req.currentUser.id,
+      checkSkuLimit: async (newSkuCount) => {
+        const ctx = await ensureMembershipContext(req.user.id);
+        if (!ctx?.organization) {
+          return { allowed: false, plan: "free", resource: "skus", used: 0, max: 0 };
+        }
+        const count = await skuOps.countActiveByTeam(teamId);
+        // N new SKUs fit iff count + N - 1 is allowed (see canCreateResource).
+        const skuCheck = canCreateResource(ctx.organization, "skus", count + newSkuCount - 1);
+        const inventoryCheck = canCreateResource(
+          ctx.organization,
+          "inventoryItems",
+          count + newSkuCount - 1
+        );
+        const blocked = !skuCheck.allowed ? skuCheck : !inventoryCheck.allowed ? inventoryCheck : null;
+        return blocked ? { ...blocked, used: count, allowed: false } : { allowed: true };
+      },
+    });
+    res.status(201).json(result);
+  } catch (error) {
+    if (error instanceof IntakeValidationError) {
+      return res.status(400).json({ message: error.message, code: error.code, rows: error.rows });
+    }
+    if (error instanceof IntakePlanLimitError) {
+      return res.status(403).json(toPlanLimitResponse(error.check));
+    }
+    if (mapStockDomainError(res, error)) return;
+    console.error("Error receiving stock batch:", error);
     res.status(500).json({ message: "Error receiving stock" });
   }
 });

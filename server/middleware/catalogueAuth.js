@@ -135,7 +135,9 @@ export function mapStockDomainError(res, error) {
     const status =
       error.code === "NOT_FOUND"
         ? 404
-        : error.code === "INSUFFICIENT" || error.code === "PROPERTY_ARCHIVED"
+        : error.code === "INSUFFICIENT" ||
+          error.code === "PROPERTY_ARCHIVED" ||
+          error.code === "PRICE_MISSING"
           ? 409
           : 400;
     res.status(status).json({

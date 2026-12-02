@@ -207,11 +207,16 @@ export async function postEntries(entries, options = {}) {
   );
 }
 
-async function resolveStockOnHandForSku(teamId, skuId, stockLocationId, { createIfMissing = false } = {}) {
+async function resolveStockOnHandForSku(
+  teamId,
+  skuId,
+  stockLocationId,
+  { createIfMissing = false, db = prisma } = {}
+) {
   if (!stockLocationId) {
     throw new LedgerValidationError("stockLocationId is required");
   }
-  const sku = await prisma.sku.findUnique({
+  const sku = await db.sku.findUnique({
     where: { id: skuId },
   });
   if (!sku || sku.teamId !== teamId) {
@@ -220,21 +225,21 @@ async function resolveStockOnHandForSku(teamId, skuId, stockLocationId, { create
   if (sku.archivedAt) {
     throw new LedgerValidationError("SKU is archived");
   }
-  const location = await prisma.stockLocation.findFirst({
+  const location = await db.stockLocation.findFirst({
     where: { id: stockLocationId, teamId, archivedAt: null },
   });
   if (!location) {
     throw new LedgerValidationError("Stock location not found for team");
   }
 
-  let stockOnHand = await prisma.stockOnHand.findUnique({
+  let stockOnHand = await db.stockOnHand.findUnique({
     where: { skuId_stockLocationId: { skuId, stockLocationId } },
   });
   if (!stockOnHand) {
     if (!createIfMissing) {
       throw new LedgerValidationError("SKU is not stocked at this location");
     }
-    stockOnHand = await prisma.stockOnHand.create({
+    stockOnHand = await db.stockOnHand.create({
       data: {
         skuId,
         stockLocationId,
@@ -245,6 +250,107 @@ async function resolveStockOnHandForSku(teamId, skuId, stockLocationId, { create
     });
   }
   return { sku, stockOnHand };
+}
+
+/**
+ * Parse a receipt's business date. Defaults to now; rejects invalid dates and
+ * dates more than a day in the future.
+ */
+export function parsePurchasedAt(purchasedAt) {
+  if (purchasedAt == null || purchasedAt === "") return new Date();
+  const parsed = new Date(purchasedAt);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new LedgerValidationError("purchasedAt must be a valid date");
+  }
+  const maxFuture = new Date();
+  maxFuture.setDate(maxFuture.getDate() + 1);
+  maxFuture.setHours(23, 59, 59, 999);
+  if (parsed.getTime() > maxFuture.getTime()) {
+    throw new LedgerValidationError("purchasedAt cannot be more than 1 day in the future");
+  }
+  return parsed;
+}
+
+/**
+ * Receive packs of a SKU into a location inside a caller-supplied transaction.
+ * Price falls back to the last price paid at this location, then the SKU's price.
+ * A SKU that has never had a price requires one on its first receipt.
+ */
+export async function receiveStockInTx(
+  tx,
+  {
+    teamId,
+    skuId,
+    stockLocationId,
+    packQty,
+    purchasePrice,
+    effectiveAt,
+    postingId,
+    userId,
+    referenceType,
+    referenceId,
+  }
+) {
+  const qty = quantizeQty(packQty);
+  if (!(qty.gt(0))) {
+    throw new LedgerValidationError("Receive quantity must be greater than zero");
+  }
+
+  const { sku, stockOnHand } = await resolveStockOnHandForSku(teamId, skuId, stockLocationId, {
+    createIfMissing: true,
+    db: tx,
+  });
+
+  const priceRaw =
+    purchasePrice === undefined || purchasePrice === null || purchasePrice === ""
+      ? stockOnHand.lastPurchasePrice ?? sku.purchasePrice
+      : purchasePrice;
+  if (priceRaw === undefined || priceRaw === null) {
+    throw new LedgerValidationError(
+      `Enter a price for ${sku.name}; it has not been priced yet`,
+      { code: "PRICE_REQUIRED", skuId: sku.id }
+    );
+  }
+  const price = toDecimal(priceRaw, "purchasePrice").toDecimalPlaces(
+    MONEY_DP,
+    Decimal.ROUND_HALF_UP
+  );
+  if (price.lt(0)) {
+    throw new LedgerValidationError("purchasePrice cannot be negative");
+  }
+
+  const unitRate = computeUnitRate(price, sku.packSize);
+
+  await tx.sku.update({
+    where: { id: sku.id },
+    data: { purchasePrice: price, unitRate },
+  });
+
+  await tx.stockOnHand.update({
+    where: { id: stockOnHand.id },
+    data: { lastPurchasePrice: price, lastUnitRate: unitRate },
+  });
+
+  return applyEntriesInTx(
+    tx,
+    [
+      {
+        teamId,
+        entityType: "stock_on_hand",
+        entityId: stockOnHand.id,
+        quantityDelta: qty,
+        transactionType: "receipt",
+        unitPrice: price,
+        effectiveAt: effectiveAt ?? new Date(),
+      },
+    ],
+    {
+      postingId: postingId || crypto.randomUUID(),
+      userId,
+      referenceType: referenceType ?? null,
+      referenceId: referenceId ?? null,
+    }
+  );
 }
 
 export async function receiveStock({
@@ -258,85 +364,20 @@ export async function receiveStock({
   referenceType,
   referenceId,
 }) {
-  const qty = quantizeQty(packQty);
-  if (!(qty.gt(0))) {
-    throw new LedgerValidationError("Receive quantity must be greater than zero");
-  }
-
-  const { sku, stockOnHand } = await resolveStockOnHandForSku(teamId, skuId, stockLocationId, {
-    createIfMissing: true,
-  });
-
-  const priceRaw =
-    purchasePrice === undefined || purchasePrice === null || purchasePrice === ""
-      ? stockOnHand.lastPurchasePrice ?? sku.purchasePrice
-      : purchasePrice;
-  const price = toDecimal(priceRaw, "purchasePrice").toDecimalPlaces(
-    MONEY_DP,
-    Decimal.ROUND_HALF_UP
+  const effectiveAt = parsePurchasedAt(purchasedAt);
+  return prisma.$transaction((tx) =>
+    receiveStockInTx(tx, {
+      teamId,
+      skuId,
+      stockLocationId,
+      packQty,
+      purchasePrice,
+      effectiveAt,
+      userId,
+      referenceType,
+      referenceId,
+    })
   );
-  if (price.lt(0)) {
-    throw new LedgerValidationError("purchasePrice cannot be negative");
-  }
-
-  let effectiveAt = null;
-  if (purchasedAt != null && purchasedAt !== "") {
-    const parsed = new Date(purchasedAt);
-    if (Number.isNaN(parsed.getTime())) {
-      throw new LedgerValidationError("purchasedAt must be a valid date");
-    }
-    const maxFuture = new Date();
-    maxFuture.setDate(maxFuture.getDate() + 1);
-    maxFuture.setHours(23, 59, 59, 999);
-    if (parsed.getTime() > maxFuture.getTime()) {
-      throw new LedgerValidationError("purchasedAt cannot be more than 1 day in the future");
-    }
-    effectiveAt = parsed;
-  } else {
-    effectiveAt = new Date();
-  }
-
-  const unitRate = computeUnitRate(price, sku.packSize);
-
-  const postingId = crypto.randomUUID();
-  return prisma.$transaction(async (tx) => {
-    await tx.sku.update({
-      where: { id: sku.id },
-      data: {
-        purchasePrice: price,
-        unitRate,
-      },
-    });
-
-    await tx.stockOnHand.update({
-      where: { id: stockOnHand.id },
-      data: {
-        lastPurchasePrice: price,
-        lastUnitRate: unitRate,
-      },
-    });
-
-    return applyEntriesInTx(
-      tx,
-      [
-        {
-          teamId,
-          entityType: "stock_on_hand",
-          entityId: stockOnHand.id,
-          quantityDelta: qty,
-          transactionType: "receipt",
-          unitPrice: price,
-          effectiveAt,
-        },
-      ],
-      {
-        postingId,
-        userId,
-        referenceType: referenceType ?? null,
-        referenceId: referenceId ?? null,
-      }
-    );
-  });
 }
 
 export async function adjustStockOnHand({
