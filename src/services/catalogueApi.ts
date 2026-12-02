@@ -143,6 +143,8 @@ export const stockIntakeApi = {
   receive: async (values: {
     stockLocationId: string;
     purchasedAt?: string;
+    /** Where this receipt was bought from; recorded on each receipt. */
+    supplier?: string;
     rows: StockIntakeRow[];
   }): Promise<StockIntakeResult> => {
     return apiRequest<StockIntakeResult>("/stock-intake", {

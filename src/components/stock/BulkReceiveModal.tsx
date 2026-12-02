@@ -13,7 +13,7 @@ import { Button, Combobox, ConfirmDialog, Icon, Modal } from "../ui";
 import type { ComboboxOption } from "../ui";
 import { AddSupplyItemModal } from "./AddSupplyItemModal";
 import { formatCurrency, formatQty } from "../../utils/format";
-import { describePack, packSizeLabel, packSizeShort } from "../../utils/units";
+import { packLabel, packSizeLabel, packSizeShort, sameBrand } from "../../utils/units";
 
 type Field = "item" | "pack" | "quantity" | "price";
 
@@ -24,6 +24,8 @@ type Row = {
   /** An existing SKU id, or "new" for a pack size that doesn't exist yet. */
   packChoice: string;
   packSize: string;
+  /** Brand or product for a new pack (same size, different brand = different pack). */
+  brand: string;
   quantity: string;
   price: string;
   priceTouched: boolean;
@@ -58,6 +60,7 @@ function blankRow(): Row {
     supplyItemId: "",
     packChoice: "",
     packSize: "",
+    brand: "",
     quantity: "",
     price: "",
     priceTouched: false,
@@ -67,13 +70,15 @@ function blankRow(): Row {
 }
 
 function isBlank(r: Row): boolean {
-  return !r.itemText.trim() && !r.supplyItemId && !r.quantity && !r.price && !r.packSize;
+  return (
+    !r.itemText.trim() && !r.supplyItemId && !r.quantity && !r.price && !r.packSize && !r.brand
+  );
 }
 
 /** A row counts toward the receipt unless it was prefilled and never filled in. */
 function isIncluded(r: Row): boolean {
   if (isBlank(r)) return false;
-  if (r.prefilled && !r.quantity && !r.packSize && !r.priceTouched) return false;
+  if (r.prefilled && !r.quantity && !r.packSize && !r.brand && !r.priceTouched) return false;
   return true;
 }
 
@@ -135,6 +140,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
   const [loadError, setLoadError] = useState("");
   const [rows, setRows] = useState<Row[]>([blankRow()]);
   const [date, setDate] = useState(localToday());
+  const [supplier, setSupplier] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [planLimit, setPlanLimit] = useState(false);
@@ -259,7 +265,9 @@ export const BulkReceiveModal: React.FC<Props> = ({
 
   // Items alone (e.g. prefilled from "Add common items") aren't worth a discard warning;
   // typed quantities, prices and pack sizes are.
-  const dirty = rows.some((r) => r.quantity !== "" || r.priceTouched || r.packSize !== "");
+  const dirty = rows.some(
+    (r) => r.quantity !== "" || r.priceTouched || r.packSize !== "" || r.brand !== ""
+  );
   const requestClose = () => {
     if (busy) return;
     if (dirty) setConfirmDiscard(true);
@@ -296,8 +304,12 @@ export const BulkReceiveModal: React.FC<Props> = ({
       if (item && r.packChoice === "new") {
         const size = Number(r.packSize);
         if (!(size > 0)) errors.pack = "Enter how many are in each pack.";
-        else if ((skusByItem.get(item.id) || []).some((s) => Number(s.packSize) === size)) {
-          errors.pack = `You already have a ${describePack(size)}. Choose it from the list.`;
+        else if (
+          (skusByItem.get(item.id) || []).some(
+            (s) => Number(s.packSize) === size && sameBrand(s.brand, r.brand)
+          )
+        ) {
+          errors.pack = `You already have this pack (${packLabel({ brand: r.brand, packSize: size })}). Choose it from the list.`;
         }
       }
       const qty = Number(r.quantity);
@@ -314,7 +326,12 @@ export const BulkReceiveModal: React.FC<Props> = ({
       keys.push(r.key);
       const row: StockIntakeRow =
         r.packChoice === "new"
-          ? { supplyItemId: r.supplyItemId, packSize: Number(r.packSize), quantity: qty }
+          ? {
+              supplyItemId: r.supplyItemId,
+              packSize: Number(r.packSize),
+              ...(r.brand.trim() ? { brand: r.brand.trim() } : {}),
+              quantity: qty,
+            }
           : { skuId: r.packChoice, quantity: qty };
       if (!priceBlank) row.purchasePrice = Number(r.price);
       payload.push(row);
@@ -343,6 +360,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
       const result = await stockIntakeApi.receive({
         stockLocationId: locationId,
         purchasedAt: date,
+        ...(supplier.trim() ? { supplier: supplier.trim() } : {}),
         rows: payload,
       });
       await onReceived({ received: result.received, createdSkus: result.createdSkus });
@@ -429,10 +447,20 @@ export const BulkReceiveModal: React.FC<Props> = ({
             }}
           >
             <div className="bulk-receive-top">
-              <p className="stock-form-note" style={{ margin: 0, flex: "1 1 320px" }}>
+              <p className="stock-form-note" style={{ margin: 0, flex: "1 1 260px" }}>
                 Add everything you’ve just bought. Press <kbd>Enter</kbd> to move to the next box.
-                New pack sizes are set up automatically.
+                Choosing a new brand or pack size sets up a new pack automatically, with its own
+                stock.
               </p>
+              <label className="field bulk-receive-supplier">
+                <span className="field-label">Bought from (optional)</span>
+                <input
+                  value={supplier}
+                  onChange={(e) => setSupplier(e.target.value)}
+                  placeholder="e.g. Costco, Amazon"
+                  disabled={busy}
+                />
+              </label>
               <label className="field bulk-receive-date">
                 <span className="field-label">Date received</span>
                 <input
@@ -485,7 +513,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                   itemText: text,
                                   // Editing the text un-picks the item.
                                   ...(r.supplyItemId && itemById.get(r.supplyItemId)?.name !== text
-                                    ? { supplyItemId: "", packChoice: "", packSize: "", prefilled: false }
+                                    ? { supplyItemId: "", packChoice: "", packSize: "", brand: "", prefilled: false }
                                     : {}),
                                 },
                                 ["item"]
@@ -519,7 +547,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                 >
                                   {list.map((s) => (
                                     <option key={s.id} value={s.id}>
-                                      {describePack(Number(s.packSize))}
+                                      {packLabel(s)}
                                     </option>
                                   ))}
                                   <option value="new">New pack size…</option>
@@ -540,6 +568,19 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                   aria-invalid={r.errors.pack ? true : undefined}
                                   disabled={busy}
                                   style={list.length > 0 ? { marginTop: 6 } : undefined}
+                                />
+                              ) : null}
+                              {r.packChoice === "new" ? (
+                                <input
+                                  data-grid-input
+                                  aria-label={`Brand or product, row ${idx + 1}`}
+                                  placeholder="Brand or product (optional)"
+                                  value={r.brand}
+                                  onChange={(e) =>
+                                    updateRow(r.key, { brand: e.target.value }, ["pack"])
+                                  }
+                                  disabled={busy}
+                                  style={{ marginTop: 6 }}
                                 />
                               ) : null}
                               {r.errors.pack ? (

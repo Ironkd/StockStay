@@ -235,4 +235,26 @@ describe("LocationStockView (single screen)", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText("Sponges")).toBeInTheDocument());
   });
+
+  it("keeps brands of the same size apart, each with its own stock", async () => {
+    getSkusMock.mockResolvedValue([
+      { ...sku("s-k", "i-sponge", 40, 2, "25.0000"), brand: "Kirkland" },
+      { ...sku("s-c", "i-sponge", 40, 3, "30.0000"), brand: "Cashmere" },
+    ]);
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText("Sponges");
+
+    // Collapsed summary names how many packs, not a merged guess.
+    expect(screen.getByText(/2 packs/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Sponges, show packs/ }));
+    const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    const kirkland = rows.find((r) => r.includes("Kirkland · pack of 40"));
+    const cashmere = rows.find((r) => r.includes("Cashmere · pack of 40"));
+    expect(kirkland).toMatch(/2 packs/);
+    expect(cashmere).toMatch(/3 packs/);
+    // Sorted by brand.
+    expect(rows.indexOf(cashmere!)).toBeLessThan(rows.indexOf(kirkland!));
+  });
 });

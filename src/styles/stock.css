@@ -215,6 +215,21 @@
   cursor: pointer;
 }
 
+/* Override the global blue button hover: this is a row toggle, not a primary button. */
+.stock-item-toggle:hover:not(:disabled),
+.stock-item-toggle:active:not(:disabled) {
+  background: none;
+  color: var(--color-text);
+}
+
+.stock-item-row:hover {
+  background: var(--color-gray-50);
+}
+
+.stock-item.is-low .stock-item-row:hover {
+  background: var(--color-warning-bg);
+}
+
 .stock-item-toggle svg {
   flex: none;
   transition: transform var(--duration-fast) var(--ease-standard);
@@ -346,6 +361,10 @@
 
 .bulk-receive-date {
   max-width: 190px;
+}
+
+.bulk-receive-supplier {
+  flex: 0 1 220px;
 }
 
 .bulk-grid-wrapper {

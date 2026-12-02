@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   countingModeForCode,
   describePack,
+  packLabel,
+  sameBrand,
   packSizeHelp,
   packSizeLabel,
   packSizeShort,
@@ -61,5 +63,22 @@ describe("buildCategoryOptions", () => {
   it("is sorted alphabetically", () => {
     const options = buildCategoryOptions(["Zebra"]);
     expect([...options].sort((a, b) => a.localeCompare(b))).toEqual(options);
+  });
+});
+
+describe("pack identity helpers", () => {
+  it("labels packs with the brand first so same-sized packs can be told apart", () => {
+    expect(packLabel({ brand: "Kirkland", packSize: "40" })).toBe("Kirkland · pack of 40");
+    expect(packLabel({ brand: "Cashmere", packSize: 40 })).toBe("Cashmere · pack of 40");
+    expect(packLabel({ brand: null, packSize: "40" })).toBe("pack of 40");
+    expect(packLabel({ brand: "  ", packSize: "1" })).toBe("single");
+  });
+
+  it("compares brands ignoring case and spacing; empty equals none", () => {
+    expect(sameBrand("Kirkland", " kirkland ")).toBe(true);
+    expect(sameBrand("Kirkland  Signature", "kirkland signature")).toBe(true);
+    expect(sameBrand("", null)).toBe(true);
+    expect(sameBrand("Kirkland", "Cashmere")).toBe(false);
+    expect(sameBrand("Kirkland", null)).toBe(false);
   });
 });

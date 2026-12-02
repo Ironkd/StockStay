@@ -98,3 +98,16 @@ export function unitWord(unitCode: string | undefined, qty: number): string {
 export function describePack(packSize: number): string {
   return packSize === 1 ? "single" : `pack of ${packSize.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
 }
+
+/** "Kirkland · pack of 40" (brand first so same-sized packs are distinguishable), or just "pack of 40". */
+export function packLabel(sku: { brand?: string | null; packSize: string | number }): string {
+  const size = describePack(Number(sku.packSize));
+  const brand = sku.brand?.trim();
+  return brand ? `${brand} · ${size}` : size;
+}
+
+/** Same brand, ignoring case and extra spaces (an empty brand equals no brand). */
+export function sameBrand(a?: string | null, b?: string | null): boolean {
+  const norm = (x?: string | null) => (x ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(a) === norm(b);
+}

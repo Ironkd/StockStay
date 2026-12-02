@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { Sku, StockTransaction, StockTransactionActor, SupplyItem } from "../../types";
 import { stockTransactionsApi } from "../../services/catalogueApi";
 import { EmptyState, FormField, Modal } from "../ui";
-import { describePack } from "../../utils/units";
+import { packLabel } from "../../utils/units";
 import { formatCurrency, formatDate, formatDateTime, formatQty } from "../../utils/format";
 
 type Props = {
@@ -137,12 +137,15 @@ export const ActivityModal: React.FC<Props> = ({
                       <td>
                         {ref?.item?.name ?? ref?.sku.name ?? "—"}
                         {ref ? (
-                          <div className="checklist-label-meta">
-                            {describePack(Number(ref.sku.packSize))}
-                          </div>
+                          <div className="checklist-label-meta">{packLabel(ref.sku)}</div>
                         ) : null}
                       </td>
-                      <td>{TYPE_LABELS[t.transactionType] ?? t.transactionType.replace(/_/g, " ")}</td>
+                      <td>
+                        {TYPE_LABELS[t.transactionType] ?? t.transactionType.replace(/_/g, " ")}
+                        {t.supplier ? (
+                          <div className="checklist-label-meta">from {t.supplier}</div>
+                        ) : null}
+                      </td>
                       <td>
                         {delta > 0 ? "+" : ""}
                         {formatQty(delta, 4)}

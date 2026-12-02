@@ -25,7 +25,7 @@ import {
 } from "../../components/stock/BulkReceiveModal";
 import { ActivityModal } from "../../components/stock/ActivityModal";
 import { isCategoryVisible } from "../../utils/stockLocationVisibility";
-import { describePack, unitWord } from "../../utils/units";
+import { packLabel, unitWord } from "../../utils/units";
 import { formatCurrency, formatQty } from "../../utils/format";
 
 export const UNCATEGORIZED_LABEL = "Uncategorized Items";
@@ -142,7 +142,9 @@ export const LocationStockView: React.FC<Props> = ({
     }
     return visibleItems.map((item) => {
       const itemSkus = (skusByItem.get(item.id) || []).sort(
-        (a, b) => Number(a.packSize) - Number(b.packSize)
+        (a, b) =>
+          (a.brand || "").localeCompare(b.brand || "", undefined, { sensitivity: "base" }) ||
+          Number(a.packSize) - Number(b.packSize)
       );
       let packs = 0;
       let base = 0;
@@ -257,8 +259,8 @@ export const LocationStockView: React.FC<Props> = ({
         {formatQty(r.base, 4)} {unitWord(r.unitCode, r.base)}
         <small>
           {only
-            ? `${formatQty(r.packs, 4)} × ${describePack(Number(only.packSize))}`
-            : `${r.skus.length} pack sizes`}
+            ? `${formatQty(r.packs, 4)} × ${packLabel(only)}`
+            : `${r.skus.length} packs`}
           {r.reorderPoint > 0 ? ` · reorder at ${formatQty(r.reorderPoint, 4)}` : ""}
         </small>
       </>
@@ -483,10 +485,7 @@ export const LocationStockView: React.FC<Props> = ({
                                       return (
                                         <tr key={sku.id}>
                                           <td>
-                                            {describePack(size)}
-                                            {sku.supplier ? (
-                                              <div className="checklist-label-meta">{sku.supplier}</div>
-                                            ) : null}
+                                            {packLabel(sku)}
                                           </td>
                                           <td>
                                             {formatQty(packs, 4)} packs

@@ -53,6 +53,7 @@ const defaultSku: Sku = {
   supplyItemId: "item-1",
   name: "Paper Towels",
   supplier: null,
+  brand: null,
   packSize: "1",
   purchasePrice: "0",
   unitRate: "0",
