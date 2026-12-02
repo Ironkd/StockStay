@@ -511,7 +511,7 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
       (await uniqueSkuName(
         prisma,
         req.currentUser.teamId,
-        autoSkuName(supplyItem.name, brand, packSize.value)
+        autoSkuName(supplyItem.name, brand, packSize.value, supplyItem.baseUnit?.code)
       ));
     // Price is optional: it is set when stock is first received.
     const hasPrice = !isBlank(req.body?.purchasePrice);
@@ -651,16 +651,18 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
         });
       }
       // Keep generated names in step with the brand/size unless the user named it themselves.
-      const itemName = existing.supplyItem?.name;
+      const item = await supplyItemOps.findById(existing.supplyItemId);
+      const itemName = item?.name;
+      const unitCode = item?.baseUnit?.code;
       if (
         updates.name === undefined &&
         itemName &&
-        existing.name === autoSkuName(itemName, existing.brand, existing.packSize)
+        existing.name === autoSkuName(itemName, existing.brand, existing.packSize, unitCode)
       ) {
         updates.name = await uniqueSkuName(
           prisma,
           req.currentUser.teamId,
-          autoSkuName(itemName, nextBrand, nextPackSize),
+          autoSkuName(itemName, nextBrand, nextPackSize, unitCode),
           { excludeId: existing.id }
         );
       }

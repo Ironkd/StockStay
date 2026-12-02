@@ -111,10 +111,11 @@ describe("BulkReceiveModal", () => {
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     expect(receiveMock).not.toHaveBeenCalled();
-    expect(screen.getByText("Enter how many are in each pack.")).toBeInTheDocument();
+    expect(screen.getByText("Enter the size of each container, in ml.")).toBeInTheDocument();
     expect(screen.getByText("Enter the price you paid.")).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Millilitres \(ml\) in each pack, row 1/), "1000");
+    // Containers default to 1, so a single 1000 ml bottle is just the size.
+    await user.type(screen.getByLabelText("Size of each container in ml, row 1"), "1000");
     await user.type(screen.getByLabelText("Price per pack, row 1"), "6.4");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
@@ -300,5 +301,41 @@ describe("BulkReceiveModal", () => {
 
     await waitFor(() => expect(receiveMock).toHaveBeenCalledOnce());
     expect(receiveMock.mock.calls[0][0].supplier).toBe("Costco");
+  });
+
+  it("turns '3 bottles of 750 ml' into a 2,250 ml pack and shows the maths", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await waitForGrid();
+
+    await user.click(screen.getByLabelText("Item, row 1"));
+    await user.type(screen.getByLabelText("Item, row 1"), "ble");
+    await user.click(await screen.findByRole("option", { name: /Bleach/ }));
+
+    expect(screen.getByText(/e\.g\. 3 bottles of 750 ml/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Number of containers in each pack, row 1"), "3");
+    await user.type(screen.getByLabelText("Size of each container in ml, row 1"), "750");
+    expect(screen.getByText("3 × 750 ml = 2,250 ml per pack")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Packs received, row 1"), "2");
+    await user.type(screen.getByLabelText("Price per pack, row 1"), "9");
+    await user.click(screen.getByRole("button", { name: "Receive stock" }));
+
+    await waitFor(() => expect(receiveMock).toHaveBeenCalledOnce());
+    expect(receiveMock.mock.calls[0][0].rows).toEqual([
+      { supplyItemId: "item-2", packSize: 2250, quantity: 2, purchasePrice: 9 },
+    ]);
+  });
+
+  it("keeps counted items to a single number (no multiplication)", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await waitForGrid();
+    await user.click(screen.getByLabelText("Item, row 1"));
+    await user.type(screen.getByLabelText("Item, row 1"), "spon");
+    await user.click(await screen.findByRole("option", { name: /Sponges/ }));
+    await user.selectOptions(screen.getByLabelText("Pack, row 1"), "new");
+    expect(screen.getByLabelText("Items in each pack, row 1")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Size of each container/)).not.toBeInTheDocument();
   });
 });

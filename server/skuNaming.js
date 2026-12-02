@@ -25,11 +25,22 @@ function formatPackSize(packSize) {
   return new Decimal(packSize).toDecimalPlaces(6).toString();
 }
 
-/** e.g. "Toilet paper (Kirkland, pack of 40)", "Sponge (single)". */
-export function autoSkuName(itemName, brand, packSize) {
-  const size = new Decimal(packSize).eq(1) ? "single" : `pack of ${formatPackSize(packSize)}`;
+const MEASURED_UNITS = new Set(["ml", "l", "g", "kg"]);
+
+/**
+ * e.g. "Toilet paper (Kirkland, pack of 40)", "Sponge (single)", "Bleach (Kirkland, 2250 ml pack)".
+ * Items counted by volume/weight read "<total> <unit> pack"; counted items read "pack of N".
+ */
+export function autoSkuName(itemName, brand, packSize, unitCode) {
+  const size = new Decimal(packSize);
+  let label;
+  if (unitCode && MEASURED_UNITS.has(unitCode)) {
+    label = `${formatPackSize(size)} ${unitCode} pack`;
+  } else {
+    label = size.eq(1) ? "single" : `pack of ${formatPackSize(size)}`;
+  }
   const b = normalizeBrand(brand);
-  return `${itemName} (${b ? `${b}, ` : ""}${size})`;
+  return `${itemName} (${b ? `${b}, ` : ""}${label})`;
 }
 
 /** Make `base` unique among the team's SKU names (archived included, as the DB constraint is). */

@@ -543,4 +543,19 @@ describe("packs are identified by item + brand + pack size", () => {
       .send({ brand: "Quilted" });
     expect(kept.body.name).toBe("Bulk buy");
   });
+
+  it("names packs of liquids and weights by total contents, e.g. 3 x 750 ml = '2250 ml pack'", async () => {
+    const owner = await createOwnerContext({ plan: "pro" });
+    const cleaner = await createSupplyItem(owner.team.id, { name: "Cleaner", baseUnitId: "uom_ml" });
+    const res = await intake(owner, [
+      { supplyItemId: cleaner.id, brand: "Method", packSize: 2250, quantity: 2, purchasePrice: 9 },
+    ]);
+    expect(res.status).toBe(201);
+    const sku = await prisma.sku.findFirst({ where: { teamId: owner.team.id } });
+    expect(sku.name).toBe("Cleaner (Method, 2250 ml pack)");
+    expect(Number(sku.unitRate)).toBeCloseTo(0.004);
+
+    const viaApi = await post(owner, "/api/skus", { supplyItemId: cleaner.id, packSize: 750 });
+    expect(viaApi.body.name).toBe("Cleaner (750 ml pack)");
+  });
 });

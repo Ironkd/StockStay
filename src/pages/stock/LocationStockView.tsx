@@ -259,7 +259,7 @@ export const LocationStockView: React.FC<Props> = ({
         {formatQty(r.base, 4)} {unitWord(r.unitCode, r.base)}
         <small>
           {only
-            ? `${formatQty(r.packs, 4)} × ${packLabel(only)}`
+            ? `${formatQty(r.packs, 4)} × ${packLabel(only, r.unitCode)}`
             : `${r.skus.length} packs`}
           {r.reorderPoint > 0 ? ` · reorder at ${formatQty(r.reorderPoint, 4)}` : ""}
         </small>
@@ -485,7 +485,7 @@ export const LocationStockView: React.FC<Props> = ({
                                       return (
                                         <tr key={sku.id}>
                                           <td>
-                                            {packLabel(sku)}
+                                            {packLabel(sku, r.unitCode)}
                                           </td>
                                           <td>
                                             {formatQty(packs, 4)} packs

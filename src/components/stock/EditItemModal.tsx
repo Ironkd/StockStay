@@ -9,13 +9,17 @@ import { Button, ConfirmDialog, EmptyState, FormField, Modal } from "../ui";
 import { CategoryCombobox } from "./CategoryCombobox";
 import { CountingField } from "./CountingField";
 import { formatCurrency } from "../../utils/format";
-import { packLabel, packSizeHelp, packSizeLabel, sameBrand } from "../../utils/units";
+import { isMeasured, packLabel, packSizeHelp, packTotal, sameBrand } from "../../utils/units";
+import { PackContentsField } from "./PackContentsField";
 
 type PackDraft = {
   id?: string;
   /** Brand or product, e.g. "Kirkland". Tells same-sized packs apart. */
   brand: string;
+  /** Counted items: items per pack. Measured items: containers per pack (blank = 1). */
   packSize: string;
+  /** Measured items only: size of each container. */
+  each: string;
   single: boolean;
   purchasePrice: string;
 };
@@ -37,7 +41,7 @@ type Props = {
 };
 
 function emptyDraft(): PackDraft {
-  return { brand: "", packSize: "", single: false, purchasePrice: "" };
+  return { brand: "", packSize: "", each: "", single: false, purchasePrice: "" };
 }
 
 export const EditItemModal: React.FC<Props> = ({
@@ -166,8 +170,10 @@ export const EditItemModal: React.FC<Props> = ({
     setDraft({
       id: sku.id,
       brand: sku.brand || "",
-      packSize: String(Number(sku.packSize)),
-      single: Number(sku.packSize) === 1,
+      // We only store the total, so an existing measured pack shows as 1 × total.
+      packSize: isMeasured(unitCode) ? "" : String(Number(sku.packSize)),
+      each: isMeasured(unitCode) ? String(Number(sku.packSize)) : "",
+      single: !isMeasured(unitCode) && Number(sku.packSize) === 1,
       purchasePrice: sku.purchasePrice == null ? "" : String(Number(sku.purchasePrice)),
     });
   };
@@ -175,9 +181,13 @@ export const EditItemModal: React.FC<Props> = ({
   const savePack = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft) return;
-    const size = draft.single ? 1 : Number(draft.packSize);
-    if (!(size > 0) || Number.isNaN(size)) {
-      setPackError("Enter how many items are in each pack (or tick “Sold individually”).");
+    const size = draft.single ? 1 : packTotal(unitCode, draft.packSize, draft.each);
+    if (size == null) {
+      setPackError(
+        isMeasured(unitCode)
+          ? `Enter the size of each container, in ${unitCode}.`
+          : "Enter how many items are in each pack (or tick “Sold individually”)."
+      );
       return;
     }
     if (draft.purchasePrice !== "" && !(Number(draft.purchasePrice) >= 0)) {
@@ -190,7 +200,7 @@ export const EditItemModal: React.FC<Props> = ({
       )
     ) {
       setPackError(
-        `You already have this pack (${packLabel({ brand: draft.brand, packSize: size })}). Edit that one instead.`
+        `You already have this pack (${packLabel({ brand: draft.brand, packSize: size }, unitCode)}). Edit that one instead.`
       );
       return;
     }
@@ -357,7 +367,7 @@ export const EditItemModal: React.FC<Props> = ({
                 {sortedSkus.map((sku) => (
                   <tr key={sku.id}>
                     <td>
-                      {packLabel(sku)}
+                      {packLabel(sku, unitCode)}
                     </td>
                     <td>
                       {sku.purchasePrice == null ? (
@@ -398,20 +408,19 @@ export const EditItemModal: React.FC<Props> = ({
             <form className="inventory-form stacked-form" onSubmit={savePack}>
               <h4 className="stock-section-title">{draft.id ? "Edit pack" : "New pack"}</h4>
               <div className="form-grid stock-modal-grid">
-                <FormField label={packSizeLabel(unitCode)} required>
-                  {(inputProps) => (
-                    <input
-                      {...inputProps}
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={draft.single ? "1" : draft.packSize}
-                      onChange={(e) => setDraft({ ...draft, packSize: e.target.value })}
-                      disabled={packBusy || draft.single}
-                      autoFocus
-                    />
-                  )}
-                </FormField>
+                <div className="field">
+                  <span className="field-label" id="pack-contents-label">
+                    {isMeasured(unitCode) ? "What’s in each pack? *" : "Items in each pack *"}
+                  </span>
+                  <PackContentsField
+                    unitCode={unitCode}
+                    count={draft.single ? "1" : draft.packSize}
+                    each={draft.each}
+                    disabled={packBusy || draft.single}
+                    autoFocus
+                    onChange={({ count, each }) => setDraft({ ...draft, packSize: count, each })}
+                  />
+                </div>
                 <FormField label="Price per pack">
                   {(inputProps) => (
                     <input
@@ -427,15 +436,17 @@ export const EditItemModal: React.FC<Props> = ({
                   )}
                 </FormField>
               </div>
-              <label className="stock-toggle">
-                <input
-                  type="checkbox"
-                  checked={draft.single}
-                  onChange={(e) => setDraft({ ...draft, single: e.target.checked })}
-                  disabled={packBusy}
-                />
-                Sold individually (a pack of 1)
-              </label>
+              {isMeasured(unitCode) ? null : (
+                <label className="stock-toggle">
+                  <input
+                    type="checkbox"
+                    checked={draft.single}
+                    onChange={(e) => setDraft({ ...draft, single: e.target.checked })}
+                    disabled={packBusy}
+                  />
+                  Sold individually (a pack of 1)
+                </label>
+              )}
               <p className="stock-form-note">
                 {packSizeHelp(unitCode)} You can leave the price blank and enter it when you receive
                 stock.

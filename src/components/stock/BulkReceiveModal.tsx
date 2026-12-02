@@ -13,7 +13,8 @@ import { Button, Combobox, ConfirmDialog, Icon, Modal } from "../ui";
 import type { ComboboxOption } from "../ui";
 import { AddSupplyItemModal } from "./AddSupplyItemModal";
 import { formatCurrency, formatQty } from "../../utils/format";
-import { packLabel, packSizeLabel, packSizeShort, sameBrand } from "../../utils/units";
+import { isMeasured, packLabel, packTotal, sameBrand } from "../../utils/units";
+import { PackContentsField } from "./PackContentsField";
 
 type Field = "item" | "pack" | "quantity" | "price";
 
@@ -23,7 +24,10 @@ type Row = {
   supplyItemId: string;
   /** An existing SKU id, or "new" for a pack size that doesn't exist yet. */
   packChoice: string;
+  /** Counted items: items per pack. Measured items: containers per pack (blank = 1). */
   packSize: string;
+  /** Measured items only: size of each container (e.g. 750 for 750 ml). */
+  packEach: string;
   /** Brand or product for a new pack (same size, different brand = different pack). */
   brand: string;
   quantity: string;
@@ -60,6 +64,7 @@ function blankRow(): Row {
     supplyItemId: "",
     packChoice: "",
     packSize: "",
+    packEach: "",
     brand: "",
     quantity: "",
     price: "",
@@ -71,14 +76,15 @@ function blankRow(): Row {
 
 function isBlank(r: Row): boolean {
   return (
-    !r.itemText.trim() && !r.supplyItemId && !r.quantity && !r.price && !r.packSize && !r.brand
+    !r.itemText.trim() && !r.supplyItemId && !r.quantity && !r.price && !r.packSize && !r.packEach && !r.brand
   );
 }
 
 /** A row counts toward the receipt unless it was prefilled and never filled in. */
 function isIncluded(r: Row): boolean {
   if (isBlank(r)) return false;
-  if (r.prefilled && !r.quantity && !r.packSize && !r.brand && !r.priceTouched) return false;
+  if (r.prefilled && !r.quantity && !r.packSize && !r.packEach && !r.brand && !r.priceTouched)
+    return false;
   return true;
 }
 
@@ -104,6 +110,7 @@ function applyPackDefault(row: Row, list: Sku[], locationId: string, preferredSk
   if (chosen) {
     row.packChoice = chosen.id;
     row.packSize = "";
+    row.packEach = "";
     const price = lastKnownPrice(chosen, locationId);
     if (!row.priceTouched) row.price = price == null ? "" : String(price);
   } else {
@@ -266,7 +273,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
   // Items alone (e.g. prefilled from "Add common items") aren't worth a discard warning;
   // typed quantities, prices and pack sizes are.
   const dirty = rows.some(
-    (r) => r.quantity !== "" || r.priceTouched || r.packSize !== "" || r.brand !== ""
+    (r) => r.quantity !== "" || r.priceTouched || r.packSize !== "" || r.packEach !== "" || r.brand !== ""
   );
   const requestClose = () => {
     if (busy) return;
@@ -302,14 +309,18 @@ export const BulkReceiveModal: React.FC<Props> = ({
       const sku = r.packChoice && r.packChoice !== "new" ? skuById.get(r.packChoice) : undefined;
       if (!item) errors.item = r.itemText.trim() ? "Pick an item from the list." : "Choose an item.";
       if (item && r.packChoice === "new") {
-        const size = Number(r.packSize);
-        if (!(size > 0)) errors.pack = "Enter how many are in each pack.";
-        else if (
+        const unitCode = unitCodeFor(item);
+        const size = packTotal(unitCode, r.packSize, r.packEach);
+        if (size == null) {
+          errors.pack = isMeasured(unitCode)
+            ? `Enter the size of each container, in ${unitCode}.`
+            : "Enter how many are in each pack.";
+        } else if (
           (skusByItem.get(item.id) || []).some(
             (s) => Number(s.packSize) === size && sameBrand(s.brand, r.brand)
           )
         ) {
-          errors.pack = `You already have this pack (${packLabel({ brand: r.brand, packSize: size })}). Choose it from the list.`;
+          errors.pack = `You already have this pack (${packLabel({ brand: r.brand, packSize: size }, unitCode)}). Choose it from the list.`;
         }
       }
       const qty = Number(r.quantity);
@@ -328,7 +339,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
         r.packChoice === "new"
           ? {
               supplyItemId: r.supplyItemId,
-              packSize: Number(r.packSize),
+              packSize: packTotal(unitCodeFor(item), r.packSize, r.packEach) as number,
               ...(r.brand.trim() ? { brand: r.brand.trim() } : {}),
               quantity: qty,
             }
@@ -478,8 +489,8 @@ export const BulkReceiveModal: React.FC<Props> = ({
               <table className="bulk-grid" ref={gridRef} aria-label="Stock to receive">
                 <thead>
                   <tr>
-                    <th style={{ width: "30%" }}>Item</th>
-                    <th style={{ width: "22%" }}>Pack</th>
+                    <th style={{ width: "26%" }}>Item</th>
+                    <th style={{ width: "26%" }}>Pack</th>
                     <th style={{ width: "13%" }}>Packs received</th>
                     <th style={{ width: "15%" }}>Price per pack</th>
                     <th className="is-total" style={{ width: "12%" }}>
@@ -513,7 +524,14 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                   itemText: text,
                                   // Editing the text un-picks the item.
                                   ...(r.supplyItemId && itemById.get(r.supplyItemId)?.name !== text
-                                    ? { supplyItemId: "", packChoice: "", packSize: "", brand: "", prefilled: false }
+                                    ? {
+                                        supplyItemId: "",
+                                        packChoice: "",
+                                        packSize: "",
+                                        packEach: "",
+                                        brand: "",
+                                        prefilled: false,
+                                      }
                                     : {}),
                                 },
                                 ["item"]
@@ -547,28 +565,27 @@ export const BulkReceiveModal: React.FC<Props> = ({
                                 >
                                   {list.map((s) => (
                                     <option key={s.id} value={s.id}>
-                                      {packLabel(s)}
+                                      {packLabel(s, unitCode)}
                                     </option>
                                   ))}
                                   <option value="new">New pack size…</option>
                                 </select>
                               ) : null}
                               {r.packChoice === "new" ? (
-                                <input
-                                  data-grid-input
-                                  type="number"
-                                  min="0"
-                                  step="any"
-                                  aria-label={`${packSizeLabel(unitCode)}, row ${idx + 1}`}
-                                  placeholder={packSizeShort(unitCode)}
-                                  value={r.packSize}
-                                  onChange={(e) =>
-                                    updateRow(r.key, { packSize: e.target.value }, ["pack"])
-                                  }
-                                  aria-invalid={r.errors.pack ? true : undefined}
-                                  disabled={busy}
-                                  style={list.length > 0 ? { marginTop: 6 } : undefined}
-                                />
+                                <div style={list.length > 0 ? { marginTop: 6 } : undefined}>
+                                  <PackContentsField
+                                    gridInput
+                                    unitCode={unitCode}
+                                    count={r.packSize}
+                                    each={r.packEach}
+                                    labelSuffix={`row ${idx + 1}`}
+                                    invalid={Boolean(r.errors.pack)}
+                                    disabled={busy}
+                                    onChange={({ count, each }) =>
+                                      updateRow(r.key, { packSize: count, packEach: each }, ["pack"])
+                                    }
+                                  />
+                                </div>
                               ) : null}
                               {r.packChoice === "new" ? (
                                 <input

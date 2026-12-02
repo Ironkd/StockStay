@@ -99,7 +99,10 @@ export async function receiveStockBatch({
       const itemIds = [...new Set(rows.map((r) => r?.supplyItemId).filter(Boolean))];
       const [skus, items, itemSkus, sohs] = await Promise.all([
         tx.sku.findMany({ where: { id: { in: skuIds }, teamId } }),
-        tx.supplyItem.findMany({ where: { id: { in: itemIds }, teamId } }),
+        tx.supplyItem.findMany({
+          where: { id: { in: itemIds }, teamId },
+          include: { baseUnit: { select: { code: true } } },
+        }),
         tx.sku.findMany({
           where: { supplyItemId: { in: itemIds }, teamId, archivedAt: null },
         }),
@@ -156,6 +159,7 @@ export async function receiveStockBatch({
                   toCreate.set(createKey, {
                     supplyItemId: item.id,
                     itemName: item.name,
+                    unitCode: item.baseUnit?.code,
                     packSize,
                     brand,
                   });
@@ -194,7 +198,7 @@ export async function receiveStockBatch({
         const name = await uniqueSkuName(
           tx,
           teamId,
-          autoSkuName(spec.itemName, spec.brand, spec.packSize)
+          autoSkuName(spec.itemName, spec.brand, spec.packSize, spec.unitCode)
         );
         const sku = await tx.sku.create({
           data: {

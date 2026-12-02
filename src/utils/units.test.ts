@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   countingModeForCode,
   describePack,
+  isMeasured,
+  packTotal,
   packLabel,
   sameBrand,
   packSizeHelp,
@@ -80,5 +82,34 @@ describe("pack identity helpers", () => {
     expect(sameBrand("", null)).toBe(true);
     expect(sameBrand("Kirkland", "Cashmere")).toBe(false);
     expect(sameBrand("Kirkland", null)).toBe(false);
+  });
+});
+
+describe("pack contents", () => {
+  it("multiplies containers by size for liquids and weights; blank containers means 1", () => {
+    expect(packTotal("ml", "3", "750")).toBe(2250);
+    expect(packTotal("ml", "", "750")).toBe(750);
+    expect(packTotal("g", "2", "500")).toBe(1000);
+    expect(packTotal("ml", "3", "")).toBeNull();
+    expect(packTotal("ml", "0", "750")).toBeNull();
+  });
+
+  it("uses a single number for counted items", () => {
+    expect(packTotal("ea", "24", "")).toBe(24);
+    expect(packTotal("ea", "", "")).toBeNull();
+    expect(packTotal(undefined, "6", "999")).toBe(6);
+  });
+
+  it("only treats volume and weight units as measured", () => {
+    expect(["ml", "l", "g", "kg"].every(isMeasured)).toBe(true);
+    expect(isMeasured("ea")).toBe(false);
+    expect(isMeasured("pack")).toBe(false);
+  });
+
+  it("describes measured packs by total contents and counted packs by count", () => {
+    expect(describePack(2250, "ml")).toBe("2,250 ml pack");
+    expect(describePack(24, "ea")).toBe("pack of 24");
+    expect(describePack(1)).toBe("single");
+    expect(packLabel({ brand: "Method", packSize: "750" }, "ml")).toBe("Method · 750 ml pack");
   });
 });

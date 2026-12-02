@@ -16,9 +16,9 @@ export type CountingOption = {
 };
 
 export const COUNTING_OPTIONS: CountingOption[] = [
-  { mode: "each", label: "Individual items", hint: "Pods, rolls, bottles, bars", codes: ["ea"] },
-  { mode: "volume", label: "By volume", hint: "Liquids", codes: ["ml", "l"] },
-  { mode: "weight", label: "By weight", hint: "Powders and bulk goods", codes: ["g", "kg"] },
+  { mode: "each", label: "Individual items", hint: "Bottles, rolls, pods, bars, bags", codes: ["ea"] },
+  { mode: "volume", label: "By volume", hint: "Liquids you measure out, e.g. from a bulk jug", codes: ["ml", "l"] },
+  { mode: "weight", label: "By weight", hint: "Powders you weigh out", codes: ["g", "kg"] },
 ];
 
 const UNIT_NAMES: Record<string, string> = {
@@ -82,9 +82,9 @@ export function packSizeShort(unitCode?: string): string {
 }
 
 export function packSizeHelp(unitCode?: string): string {
-  return unitCode === "ea" || !unitCode
-    ? "How many items come in one pack you buy? Use 1 if it is sold individually."
-    : "How much is in one pack you buy? Use the same unit you count this item in.";
+  return isMeasured(unitCode)
+    ? `Describe it like the label on the box. For 3 bottles of 750 ${unitCode}, enter 3 × 750 and we work out the total. For a single bottle, leave the first box blank.`
+    : "How many items come in one pack you buy? Use 1 if it is sold individually.";
 }
 
 /** Short unit word for quantities: "24 items", "500 ml". */
@@ -94,14 +94,44 @@ export function unitWord(unitCode: string | undefined, qty: number): string {
   return unitCode;
 }
 
-/** "pack of 24" / "single" description of a SKU's size. */
-export function describePack(packSize: number): string {
-  return packSize === 1 ? "single" : `pack of ${packSize.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
+const MEASURED = new Set(["ml", "l", "g", "kg"]);
+
+/** True for liquids and weights, where a pack is described as containers × size each. */
+export function isMeasured(unitCode?: string): boolean {
+  return Boolean(unitCode && MEASURED.has(unitCode));
+}
+
+function fmt(n: number): string {
+  return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+}
+
+/** "pack of 24" / "single" for counted items; "2,250 ml pack" for liquids and weights. */
+export function describePack(packSize: number, unitCode?: string): string {
+  if (isMeasured(unitCode)) return `${fmt(packSize)} ${unitCode} pack`;
+  return packSize === 1 ? "single" : `pack of ${fmt(packSize)}`;
+}
+
+/**
+ * Total contents of a pack from how the user describes it.
+ * Counted items: just the number in the pack. Measured: containers (blank = 1) × size of each.
+ */
+export function packTotal(unitCode: string | undefined, count: string, each: string): number | null {
+  if (isMeasured(unitCode)) {
+    const size = Number(each);
+    const n = count.trim() === "" ? 1 : Number(count);
+    if (!(size > 0) || !(n > 0) || !Number.isFinite(size) || !Number.isFinite(n)) return null;
+    return n * size;
+  }
+  const n = Number(count);
+  return n > 0 && Number.isFinite(n) ? n : null;
 }
 
 /** "Kirkland · pack of 40" (brand first so same-sized packs are distinguishable), or just "pack of 40". */
-export function packLabel(sku: { brand?: string | null; packSize: string | number }): string {
-  const size = describePack(Number(sku.packSize));
+export function packLabel(
+  sku: { brand?: string | null; packSize: string | number },
+  unitCode?: string
+): string {
+  const size = describePack(Number(sku.packSize), unitCode);
   const brand = sku.brand?.trim();
   return brand ? `${brand} · ${size}` : size;
 }

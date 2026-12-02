@@ -137,7 +137,7 @@ export const ActivityModal: React.FC<Props> = ({
                       <td>
                         {ref?.item?.name ?? ref?.sku.name ?? "—"}
                         {ref ? (
-                          <div className="checklist-label-meta">{packLabel(ref.sku)}</div>
+                          <div className="checklist-label-meta">{packLabel(ref.sku, ref.item?.baseUnit?.code)}</div>
                         ) : null}
                       </td>
                       <td>
