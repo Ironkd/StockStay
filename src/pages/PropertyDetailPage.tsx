@@ -19,6 +19,8 @@ import { clientsApi } from "../services/clientsApi";
 import { stockLocationsApi } from "../services/stockLocationsApi";
 import { replenishmentApi } from "../services/replenishmentApi";
 import { supplyItemsApi } from "../services/catalogueApi";
+import { formatQty } from "../utils/format";
+import { unitWord } from "../utils/units";
 import { propertySupplyItemsApi } from "../services/propertySupplyItemsApi";
 import { useAuth } from "../contexts/useAuth";
 import {
@@ -430,6 +432,8 @@ export const PropertyDetailPage: React.FC = () => {
           <div className="property-supply-grid">
             {sortedStockedItems.map((item) => {
               const allocated = Number(item.allocatedSinceInvoice) || 0;
+              const unitCode = allSupplyItems.find((i) => i.id === item.supplyItemId)?.baseUnit?.code;
+              const unitName = unitWord(unitCode, 2);
               const isEditingPar = parEditId === item.id;
               const isBusy = itemActionBusyId === item.id;
               return (
@@ -442,14 +446,14 @@ export const PropertyDetailPage: React.FC = () => {
                         ariaLabel={`Actions for ${item.supplyItem?.name || "stocked item"}`}
                         items={[
                           {
-                            label: "Return",
+                            label: "Return to stock",
                             onSelect: () => {
                               setReturnSupplyItemId(item.supplyItemId);
                               setShowReturnModal(true);
                             },
                           },
                           {
-                            label: "Transfer",
+                            label: "Move to another property",
                             onSelect: () => {
                               setTransferSupplyItemId(item.supplyItemId);
                               setShowTransferModal(true);
@@ -466,12 +470,12 @@ export const PropertyDetailPage: React.FC = () => {
                   </div>
                   <p>
                     {allocated > 0.000001
-                      ? `${allocated.toFixed(2)} base units allocated since last invoice`
-                      : "No allocations since last invoice"}
+                      ? `${formatQty(allocated, 2)} ${unitWord(unitCode, allocated)} sent since the last invoice`
+                      : "Nothing sent since the last invoice"}
                     {item.recentSkuNames.length > 0 ? ` · ${item.recentSkuNames.join(", ")}` : ""}
                   </p>
                   <div className="property-supply-card-par">
-                    <span>Par quantity</span>
+                    <span title="The amount you aim to keep at this property">Keep stocked at</span>
                     {isEditingPar ? (
                       <div className="property-supply-card-par-edit">
                         <input
@@ -496,7 +500,9 @@ export const PropertyDetailPage: React.FC = () => {
                         onClick={() => canManageProperty && handleStartParEdit(item)}
                         disabled={!canManageProperty}
                       >
-                        {Number(item.parQuantity) > 0 ? Number(item.parQuantity).toFixed(2) : "Not set"}
+                        {Number(item.parQuantity) > 0
+                          ? `${formatQty(Number(item.parQuantity), 2)} ${unitName}`
+                          : "Not set"}
                       </button>
                     )}
                   </div>
@@ -510,7 +516,7 @@ export const PropertyDetailPage: React.FC = () => {
                         setShowReplenishModal(true);
                       }}
                     >
-                      {allocated > 0.000001 ? "Allocate more" : "Allocate stock"}
+                      {allocated > 0.000001 ? "Send more" : "Send stock"}
                     </Button>
                   ) : null}
                 </article>
@@ -538,7 +544,7 @@ export const PropertyDetailPage: React.FC = () => {
                 </select>
               )}
             </FormField>
-            <FormField label="Par quantity" className="property-add-item-field">
+            <FormField label="Keep stocked at" className="property-add-item-field">
               {(inputProps) => (
                 <input
                   {...inputProps}

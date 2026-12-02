@@ -6,6 +6,9 @@ import { replenishmentApi } from "../services/replenishmentApi";
 import { effectiveMarkup, estimateBillBack, formatMoney } from "../utils/billBack";
 import { StockFlowModal } from "./StockFlowModal";
 import { Button, FormField } from "./ui";
+import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
+import { formatQty } from "../utils/format";
+import { packLabel, unitWord } from "../utils/units";
 
 type Props = {
   properties: Property[];
@@ -36,6 +39,7 @@ export const TransferStockModal: React.FC<Props> = ({
   const [availableBase, setAvailableBase] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const { unitCodeOf } = useSupplyItemUnits();
 
   useEffect(() => {
     setFromPropertyId(initialFromPropertyId);
@@ -139,11 +143,11 @@ export const TransferStockModal: React.FC<Props> = ({
     e.preventDefault();
     setError("");
     if (!fromPropertyId || !toPropertyId || !stockLocationId || !skuId) {
-      setError("Select source, destination, pass-through location, and SKU.");
+      setError("Choose both properties, the location they share, and the item to move.");
       return;
     }
     if (!(qty > 0)) {
-      setError("Enter a base quantity greater than zero.");
+      setError("Enter how many to move.");
       return;
     }
     if (!fromProperty?.clientId || !toProperty?.clientId) {
@@ -152,7 +156,7 @@ export const TransferStockModal: React.FC<Props> = ({
     }
     if (availableBase != null && qty > availableBase + 1e-9) {
       setError(
-        `Insufficient unreverted replenishment at source (available ${availableBase.toFixed(2)}).`
+        `Only ${formatQty(availableBase, 2)} ${unitWord(unitCodeOf(selectedSku?.supplyItemId), availableBase)} can be moved from ${fromProperty?.name ?? "that property"}.`
       );
       return;
     }
@@ -221,7 +225,7 @@ export const TransferStockModal: React.FC<Props> = ({
               </select>
             )}
           </FormField>
-          <FormField label="Pass-through location" required>
+          <FormField label="Via stock location" required>
             {(inputProps) => (
               <select
                 {...inputProps}
@@ -245,7 +249,7 @@ export const TransferStockModal: React.FC<Props> = ({
               </select>
             )}
           </FormField>
-          <FormField label="SKU" required>
+          <FormField label="Item" required>
             {(inputProps) => (
               <select
                 {...inputProps}
@@ -254,17 +258,19 @@ export const TransferStockModal: React.FC<Props> = ({
                 required
                 disabled={loading || !stockLocationId}
               >
-                <option value="">Select SKU…</option>
+                <option value="">Choose an item…</option>
                 {skus.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.supplyItem ? ` · ${s.supplyItem.name}` : ""}
+                    {s.supplyItem?.name ?? s.name} · {packLabel(s, unitCodeOf(s.supplyItemId))}
                   </option>
                 ))}
               </select>
             )}
           </FormField>
-          <FormField label="Base qty to transfer" required>
+          <FormField
+            label={selectedSku ? `How many ${unitWord(unitCodeOf(selectedSku.supplyItemId), 2)} to move?` : "How many to move?"}
+            required
+          >
             {(inputProps) => (
               <input
                 {...inputProps}
@@ -282,18 +288,21 @@ export const TransferStockModal: React.FC<Props> = ({
 
         {selectedSku && availableBase != null ? (
           <p className="stock-form-note">
-            Available to transfer (unreverted at source): {availableBase.toFixed(2)} base units
-            {selectedSku.supplyItem ? ` (${selectedSku.supplyItem.name})` : ""}
+            {fromProperty?.name ?? "This property"} has{" "}
+            <strong>
+              {formatQty(availableBase, 2)} {unitWord(unitCodeOf(selectedSku.supplyItemId), availableBase)}
+            </strong>
+            {selectedSku.supplyItem ? ` of ${selectedSku.supplyItem.name}` : ""} that can be moved.
           </p>
         ) : null}
 
         {qty > 0 && selectedSku ? (
           <div className="stock-form-note" aria-live="polite">
             <div>
-              Est. credit (source): ${formatMoney(creditEst)} · {fromMarkup.label}
+              Credit to {fromProperty?.name ?? "the first property"}’s client: {formatMoney(creditEst)} · {fromMarkup.label}
             </div>
             <div>
-              Est. charge (destination): ${formatMoney(chargeEst)} · {toMarkup.label}
+              Charge to {toProperty?.name ?? "the second property"}’s client: {formatMoney(chargeEst)} · {toMarkup.label}
             </div>
           </div>
         ) : null}

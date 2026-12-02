@@ -3,6 +3,9 @@ import type { Replenishment, ReplenishmentLine } from "../types";
 import { replenishmentApi } from "../services/replenishmentApi";
 import { StockFlowModal } from "./StockFlowModal";
 import { Button, EmptyState, FormField } from "./ui";
+import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
+import { formatQty } from "../utils/format";
+import { unitWord } from "../utils/units";
 
 type Props = {
   propertyId?: string;
@@ -29,6 +32,7 @@ export const ReturnStockModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
   const [error, setError] = useState("");
+  const { unitCodeOf } = useSupplyItemUnits();
 
   useEffect(() => {
     let cancelled = false;
@@ -94,16 +98,18 @@ export const ReturnStockModal: React.FC<Props> = ({
     e.preventDefault();
     setError("");
     if (!lineId) {
-      setError("Select a replenishment line to reverse.");
+      setError("Choose which delivery you’re returning from.");
       return;
     }
     const qty = Number(baseQty);
     if (!(qty > 0)) {
-      setError("Enter a base quantity greater than zero.");
+      setError("Enter how many you’re returning.");
       return;
     }
     if (selected && qty > selected.remaining + 1e-9) {
-      setError(`Cannot return more than ${selected.remaining} remaining.`);
+      setError(
+        `You can return at most ${formatQty(selected.remaining, 2)} ${unitWord(unitCodeOf(selected.line.supplyItemId), selected.remaining)} from this delivery.`
+      );
       return;
     }
     setLoading(true);
@@ -129,16 +135,17 @@ export const ReturnStockModal: React.FC<Props> = ({
       onClose={onClose}
     >
       {loadingList ? (
-        <p className="stock-form-note">Loading replenishment lines…</p>
+        <p className="stock-form-note">Loading deliveries…</p>
       ) : options.length === 0 ? (
         <EmptyState
-          title="No returnable replenishment lines"
+          title="Nothing to return yet"
+          body="Stock you’ve sent to this property can be returned from here."
           secondaryLabel="Close"
           onSecondary={onClose}
         />
       ) : (
         <form onSubmit={handleSubmit} className="inventory-form stacked-form">
-          <FormField label="Replenishment line" required>
+          <FormField label="Which delivery are you returning from?" required>
             {(inputProps) => (
               <select
                 {...inputProps}
@@ -147,12 +154,12 @@ export const ReturnStockModal: React.FC<Props> = ({
                 required
                 disabled={loading}
               >
-                <option value="">Select line…</option>
+                <option value="">Choose a delivery…</option>
                 {options.map(({ line, replenishment, remaining }) => (
                   <option key={line.id} value={line.id}>
                     {(line.supplyItem?.name || line.sku?.name || "Item") +
                       ` · ${replenishment.property?.name || "Property"}` +
-                      ` · remaining ${remaining.toFixed(2)}` +
+                      ` · ${formatQty(remaining, 2)} ${unitWord(unitCodeOf(line.supplyItemId), remaining)} left to return` +
                       ` · ${new Date(replenishment.createdAt).toLocaleDateString()}`}
                   </option>
                 ))}
@@ -162,14 +169,21 @@ export const ReturnStockModal: React.FC<Props> = ({
 
           {selected ? (
             <p className="stock-form-note">
-              Original {Number(selected.line.baseQtyDeployed).toFixed(2)} base · remaining{" "}
-              {selected.remaining.toFixed(2)} · bill-back was ${
-                Number(selected.line.billBackAmount).toFixed(2)
-              }
+              Originally sent {formatQty(Number(selected.line.baseQtyDeployed), 2)}{" "}
+              {unitWord(unitCodeOf(selected.line.supplyItemId), Number(selected.line.baseQtyDeployed))} ·{" "}
+              {formatQty(selected.remaining, 2)} {unitWord(unitCodeOf(selected.line.supplyItemId), selected.remaining)} can still be returned · the client was charged $
+              {Number(selected.line.billBackAmount).toFixed(2)}
             </p>
           ) : null}
 
-          <FormField label="Base qty to return" required>
+          <FormField
+            label={
+              selected
+                ? `How many ${unitWord(unitCodeOf(selected.line.supplyItemId), 2)} are you returning?`
+                : "How many are you returning?"
+            }
+            required
+          >
             {(inputProps) => (
               <input
                 {...inputProps}
