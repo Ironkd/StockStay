@@ -52,7 +52,6 @@ Frontend: `npm test -- --run` from repo root.
 | E4-8 | covered | `e4-e5-flow.test.js` SKU cap |
 | E4-9 | covered | `stock-ux-overhaul.test.js` (`/api/stock-intake`: SKU reuse/auto-create, all-or-nothing, per-row errors, plan limit, roles/tenancy, optional SKU price); `src/components/stock/BulkReceiveModal.test.tsx` |
 | E4-10 | covered | `src/pages/stock/LocationStockView.test.tsx` (no tabs, grouping, search, low filter, packs, activity, read-only) |
-| E5-11 | covered | `QuantityField.test.tsx`; `StockFlowWording.test.tsx` (unit hints, usual-items grouping, exact Return all / Move all); `format.test.ts`; `server/tests/unit/decimalDisplay.test.js` |
 | E5-1 | covered | `e4-e5-flow.test.js` |
 | E5-2 | covered | `e4-e5-flow.test.js` |
 | E5-3 | covered | `e4-e5-flow.test.js` |
@@ -63,6 +62,7 @@ Frontend: `npm test -- --run` from repo root.
 | E5-8 | covered | `e4-e5-flow.test.js` history |
 | E5-9 | covered | `e3-e5-stock-flow.test.js` transfer |
 | E5-10 | covered | `e4-e5-flow.test.js` insufficient stock |
+| E5-11 | covered | `QuantityField.test.tsx`; `StockFlowWording.test.tsx` (unit hints, usual-items grouping, exact Return all / Move all); `format.test.ts`; `server/tests/unit/decimalDisplay.test.js` |
 | E6-1 | covered | `e6-billing.test.js` + `unit/clientBilling.test.js` |
 | E6-2 | covered | `e6-billing.test.js` |
 | E6-3 | covered | `e6-billing.test.js` |

@@ -977,7 +977,6 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E3-8 | As a PM, I want a property's page to focus on sending stock and what's billable (Replenish, unbilled lines, recent moves), with its details, linked stock locations, usual items and archive under a **Settings** tab, so that setup doesn't get in the way of day-to-day use. | `[modify]` |
 | E3-9 | As a PM, I want to add many properties at once (a grid with one Save, all-or-nothing, plan limit checked for the whole batch), so that onboarding a large portfolio isn't one-by-one. | `[new]` |
 | E3-10 | As a PM, I want to add many usual items to a property at once, optionally copying another property's list, so that setting up a similar property is quick. | `[new]` |
-| E5-11 | As a PM, I want quantity boxes to say what they count (items, ml, litres) and what a pack holds, so that I never guess whether "1" is a bottle, a litre or a pack. | `[new]` |
 
 ### E4: Receive and manage stock
 
@@ -1008,6 +1007,7 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E5-8 | As a PM, I want replenishment history per property, so that I can audit what was deployed. | `[new]` |
 | E5-9 | As a PM, I want inter-property transfers to pass through a stock location as a return then replenish, so that both legs are billed/refunded like any other transaction. | `[modify]` |
 | E5-10 | As a PM, I want replenishment blocked when stock location has insufficient packs, so that inventory never goes negative. | `[new]` |
+| E5-11 | As a PM, I want quantity boxes to say what they count (items, ml, litres) and what a pack holds, so that I never guess whether "1" is a bottle, a litre or a pack. | `[new]` |
 
 ### E6: Client billing and export
 
