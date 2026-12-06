@@ -5,6 +5,7 @@ import { useProperties } from "../hooks/useProperties";
 import { useAuth } from "../contexts/useAuth";
 import { useToast } from "../contexts/useToast";
 import { PropertyForm } from "../components/PropertyForm";
+import { BulkAddPropertiesModal } from "../components/property/BulkAddPropertiesModal";
 import { teamApi } from "../services/teamApi";
 import { clientsApi } from "../services/clientsApi";
 import { stockLocationsApi } from "../services/stockLocationsApi";
@@ -14,7 +15,6 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
-  Icon,
   Modal,
   SectionHeader,
   ActionMenu,
@@ -39,6 +39,7 @@ export const PropertiesPage: React.FC = () => {
   const [teamLimitsLoaded, setTeamLimitsLoaded] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showPropertyModal, setShowPropertyModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Property | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
@@ -78,14 +79,25 @@ export const PropertiesPage: React.FC = () => {
   const clientName = (clientId?: string | null) =>
     clients.find((c) => c.id === clientId)?.name || null;
 
+  const activePropertyCount = properties.filter((property) => !property.archivedAt).length;
+  /** How many more the plan allows (null until the limits have loaded). */
+  const roomLeft = teamLimitsLoaded ? Math.max(0, maxProperties - activePropertyCount) : null;
+
   const handleAddProperty = () => {
-    const activePropertyCount = properties.filter((property) => !property.archivedAt).length;
     if (teamLimitsLoaded && activePropertyCount >= maxProperties) {
       setShowUpgradeModal(true);
       return;
     }
     setEditingProperty(null);
     setShowPropertyModal(true);
+  };
+
+  const handleAddSeveral = () => {
+    if (roomLeft === 0) {
+      setShowUpgradeModal(true);
+      return;
+    }
+    setShowBulkModal(true);
   };
 
   const handleEditProperty = (property: Property) => {
@@ -162,10 +174,14 @@ export const PropertiesPage: React.FC = () => {
         title="Properties"
         actions={
           canManageProperties ? (
-            <Button onClick={handleAddProperty}>
-              <Icon name="add" size={16} />
-              Add property
-            </Button>
+            <ActionMenu
+              label="Add property"
+              ariaLabel="Add property"
+              items={[
+                { label: "Add one property", onSelect: handleAddProperty },
+                { label: "Add several at once…", onSelect: handleAddSeveral },
+              ]}
+            />
           ) : null
         }
       />
@@ -176,6 +192,10 @@ export const PropertiesPage: React.FC = () => {
         title="Property limit reached"
         maxWidth="480px"
       >
+        <p>
+          Your plan allows {maxProperties} {maxProperties === 1 ? "property" : "properties"}, and you have{" "}
+          {activePropertyCount}. Upgrade your plan to add more, or archive a property you no longer manage.
+        </p>
         <div className="form-actions">
           <Button variant="secondary" onClick={() => setShowUpgradeModal(false)}>
             Cancel
@@ -206,6 +226,22 @@ export const PropertiesPage: React.FC = () => {
           onCancel={handleCancelPropertyEdit}
         />
       </Modal>
+
+      {showBulkModal ? (
+        <BulkAddPropertiesModal
+          clients={clients}
+          stockLocations={stockLocations}
+          existingNames={properties.map((p) => p.name)}
+          remaining={roomLeft}
+          onClose={() => setShowBulkModal(false)}
+          onCreated={async (count) => {
+            setShowBulkModal(false);
+            await refreshProperties();
+            stockLocationsApi.getAll().then(setStockLocations).catch(() => {});
+            toast.success(`Added ${count} ${count === 1 ? "property" : "properties"}`);
+          }}
+        />
+      ) : null}
 
       <Card>
         {visibleProperties.length === 0 ? (

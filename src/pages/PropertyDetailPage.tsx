@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type {
   Client,
   PropertyFormValues,
@@ -15,15 +15,17 @@ import { PropertyForm } from "../components/PropertyForm";
 import { ReplenishModal } from "../components/ReplenishModal";
 import { ReturnStockModal } from "../components/ReturnStockModal";
 import { TransferStockModal } from "../components/TransferStockModal";
+import { UsualItemsPanel } from "../components/property/UsualItemsPanel";
 import { clientsApi } from "../services/clientsApi";
 import { stockLocationsApi } from "../services/stockLocationsApi";
 import { replenishmentApi } from "../services/replenishmentApi";
 import { supplyItemsApi } from "../services/catalogueApi";
-import { formatQty } from "../utils/format";
-import { unitWord } from "../utils/units";
 import { propertySupplyItemsApi } from "../services/propertySupplyItemsApi";
+import { formatCurrency, formatPercent, formatQty } from "../utils/format";
+import { unitWord } from "../utils/units";
 import { useAuth } from "../contexts/useAuth";
 import {
+  ActionMenu,
   Badge,
   Button,
   Card,
@@ -33,13 +35,16 @@ import {
   Icon,
   Modal,
   SectionHeader,
-  ActionMenu,
+  Tabs,
 } from "../components/ui";
+
+type TabKey = "overview" | "settings";
 
 export const PropertyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, canWrite } = useAuth();
   const {
     properties,
@@ -50,11 +55,22 @@ export const PropertyDetailPage: React.FC = () => {
     refresh: refreshProperties,
   } = useProperties();
 
+  const tab: TabKey = searchParams.get("tab") === "settings" ? "settings" : "overview";
+  const setTab = useCallback(
+    (next: TabKey) => {
+      const params = new URLSearchParams(searchParams);
+      if (next === "overview") params.delete("tab");
+      else params.set("tab", next);
+      setSearchParams(params, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [clients, setClients] = useState<Client[]>([]);
   const [stockLocations, setStockLocations] = useState<StockLocation[]>([]);
   const [recentMoves, setRecentMoves] = useState<Replenishment[]>([]);
   const [unbilledLines, setUnbilledLines] = useState<UnbilledLine[]>([]);
-  const [stockedItems, setStockedItems] = useState<PropertySupplyItem[]>([]);
+  const [usualItems, setUsualItems] = useState<PropertySupplyItem[]>([]);
   const [allSupplyItems, setAllSupplyItems] = useState<SupplyItem[]>([]);
 
   const [showEditModal, setShowEditModal] = useState(false);
@@ -62,24 +78,14 @@ export const PropertyDetailPage: React.FC = () => {
   const [linkLocationId, setLinkLocationId] = useState("");
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkError, setLinkError] = useState("");
+  const [unlinkTarget, setUnlinkTarget] = useState<StockLocation | null>(null);
+  const [unlinkBusy, setUnlinkBusy] = useState(false);
 
   const [showReplenishModal, setShowReplenishModal] = useState(false);
-  const [replenishSupplyItemId, setReplenishSupplyItemId] = useState("");
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
-  const [returnSupplyItemId, setReturnSupplyItemId] = useState("");
-  const [transferSupplyItemId, setTransferSupplyItemId] = useState("");
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
-
-  const [addItemSupplyItemId, setAddItemSupplyItemId] = useState("");
-  const [addItemParQty, setAddItemParQty] = useState("");
-  const [addItemBusy, setAddItemBusy] = useState(false);
-  const [addItemError, setAddItemError] = useState("");
-  const [parEditId, setParEditId] = useState("");
-  const [parEditValue, setParEditValue] = useState("");
-  const [itemActionBusyId, setItemActionBusyId] = useState("");
-  const [removeTarget, setRemoveTarget] = useState<PropertySupplyItem | null>(null);
 
   const property = getPropertyById(id);
   const isArchived = Boolean(property?.archivedAt);
@@ -102,7 +108,7 @@ export const PropertyDetailPage: React.FC = () => {
   const refreshAll = useCallback(async () => {
     if (!id) return;
     try {
-      const [locs, reps, unbilled, stocked] = await Promise.all([
+      const [locs, reps, unbilled, usual] = await Promise.all([
         stockLocationsApi.getAll(),
         replenishmentApi.list({ limit: 200, propertyId: id }),
         replenishmentApi.listUnbilled(),
@@ -111,12 +117,12 @@ export const PropertyDetailPage: React.FC = () => {
       setStockLocations(locs);
       setRecentMoves(reps);
       setUnbilledLines(unbilled);
-      setStockedItems(stocked);
+      setUsualItems(usual);
     } catch {
       setStockLocations([]);
       setRecentMoves([]);
       setUnbilledLines([]);
-      setStockedItems([]);
+      setUsualItems([]);
     }
   }, [id]);
 
@@ -126,45 +132,24 @@ export const PropertyDetailPage: React.FC = () => {
     refreshAll();
   }, [id, refreshAll]);
 
-  const handleStockFlowSuccess = () => {
-    refreshAll();
-  };
-
-  const propertyHistory = useMemo(
-    () => recentMoves.filter((r) => r.propertyId === id),
-    [recentMoves, id]
+  const unitCodeOf = useCallback(
+    (supplyItemId?: string) => allSupplyItems.find((s) => s.id === supplyItemId)?.baseUnit?.code ?? "ea",
+    [allSupplyItems]
   );
 
-  const propertyMoves = useMemo(() => propertyHistory.slice(0, 15), [propertyHistory]);
-
+  const propertyMoves = useMemo(
+    () => recentMoves.filter((r) => r.propertyId === id).slice(0, 15),
+    [recentMoves, id]
+  );
   const propertyUnbilled = useMemo(
     () => unbilledLines.filter((line) => line.property?.id === id),
     [unbilledLines, id]
-  );
-
-  const sortedStockedItems = useMemo(
-    () =>
-      [...stockedItems].sort((a, b) =>
-        (a.supplyItem?.name || "").localeCompare(b.supplyItem?.name || "", undefined, {
-          sensitivity: "base",
-        })
-      ),
-    [stockedItems]
-  );
-
-  const availableItemsToAdd = useMemo(
-    () =>
-      allSupplyItems
-        .filter((s) => !s.archivedAt && !stockedItems.some((row) => row.supplyItemId === s.id))
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
-    [allSupplyItems, stockedItems]
   );
 
   const linkedLocations = useMemo(
     () => stockLocations.filter((loc) => (loc.properties || []).some((p) => p.propertyId === id)),
     [stockLocations, id]
   );
-
   const availableLocationsToLink = useMemo(
     () => stockLocations.filter((loc) => !linkedLocations.some((linked) => linked.id === loc.id)),
     [linkedLocations, stockLocations]
@@ -231,57 +216,18 @@ export const PropertyDetailPage: React.FC = () => {
     }
   };
 
-  const handleAddStockedItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!id || !addItemSupplyItemId || isArchived) {
-      setAddItemError("Select a supply item.");
-      return;
-    }
-    setAddItemBusy(true);
-    setAddItemError("");
+  const handleUnlink = async () => {
+    if (!unlinkTarget || !id) return;
+    setUnlinkBusy(true);
     try {
-      await propertySupplyItemsApi.upsert(id, addItemSupplyItemId, {
-        parQuantity: addItemParQty || 0,
-      });
-      setAddItemSupplyItemId("");
-      setAddItemParQty("");
+      await stockLocationsApi.unlinkProperty(unlinkTarget.id, id);
+      toast.success(`Unlinked ${unlinkTarget.name}`);
+      setUnlinkTarget(null);
       await refreshAll();
     } catch (err) {
-      setAddItemError(err instanceof Error ? err.message : "Failed to add item");
+      toast.error(err instanceof Error ? err.message : "Couldn’t unlink that location");
     } finally {
-      setAddItemBusy(false);
-    }
-  };
-
-  const handleStartParEdit = (row: PropertySupplyItem) => {
-    if (isArchived) return;
-    setParEditId(row.id);
-    setParEditValue(row.parQuantity);
-  };
-
-  const handleSaveParEdit = async (row: PropertySupplyItem) => {
-    if (!id || isArchived) return;
-    setItemActionBusyId(row.id);
-    try {
-      await propertySupplyItemsApi.upsert(id, row.supplyItemId, { parQuantity: parEditValue || 0 });
-      setParEditId("");
-      await refreshAll();
-    } catch {
-      // keep the field open so the user can retry
-    } finally {
-      setItemActionBusyId("");
-    }
-  };
-
-  const handleConfirmRemoveStockedItem = async () => {
-    if (!id || !removeTarget || isArchived) return;
-    setItemActionBusyId(removeTarget.id);
-    try {
-      await propertySupplyItemsApi.remove(id, removeTarget.supplyItemId);
-      setRemoveTarget(null);
-      await refreshAll();
-    } finally {
-      setItemActionBusyId("");
+      setUnlinkBusy(false);
     }
   };
 
@@ -304,12 +250,14 @@ export const PropertyDetailPage: React.FC = () => {
     );
   }
 
+  const hasMarkup = property.markupPercentage != null && property.markupPercentage !== "";
+
   return (
     <div className="inventory-page">
       <ConfirmDialog
         open={showArchiveConfirm}
         title="Archive property"
-        message={`Archive "${property?.name || "this property"}"? It will remain viewable with its audit and billing history, but cannot be changed or used for stock operations.`}
+        message={`Archive "${property.name}"? It will remain viewable with its audit and billing history, but cannot be changed or used for stock operations.`}
         confirmLabel="Archive"
         danger
         busy={archiveBusy}
@@ -319,21 +267,19 @@ export const PropertyDetailPage: React.FC = () => {
         }}
       />
       <ConfirmDialog
-        open={Boolean(removeTarget)}
-        title="Remove stocked item"
+        open={Boolean(unlinkTarget)}
+        title="Unlink stock location"
         message={
-          removeTarget
-            ? `Remove ${removeTarget.supplyItem?.name || "this item"} from this property's stocked items?`
+          unlinkTarget
+            ? `Unlink ${unlinkTarget.name} from ${property.name}? You won't be able to send stock to this property from there until you link it again.`
             : ""
         }
-        confirmLabel="Remove"
+        confirmLabel="Unlink"
         danger
-        busy={Boolean(removeTarget && itemActionBusyId === removeTarget.id)}
-        onConfirm={() => {
-          void handleConfirmRemoveStockedItem();
-        }}
+        busy={unlinkBusy}
+        onConfirm={() => void handleUnlink()}
         onCancel={() => {
-          if (!itemActionBusyId) setRemoveTarget(null);
+          if (!unlinkBusy) setUnlinkTarget(null);
         }}
       />
 
@@ -351,14 +297,19 @@ export const PropertyDetailPage: React.FC = () => {
             {property.location || "—"}
             <br />
             Client: {propertyClient?.name || <Badge tone="warning">No billing client</Badge>}
-            {property.markupPercentage != null && property.markupPercentage !== "" && (
-              <span className="property-meta-muted"> · Markup override {String(property.markupPercentage)}%</span>
+            {hasMarkup && (
+              <span className="property-meta-muted"> · Markup override {formatPercent(property.markupPercentage)}</span>
             )}
           </>
         }
         actions={
           <div className="property-detail-manage">
             {isArchived ? <Badge>Archived</Badge> : null}
+            {canManageProperty ? (
+              <Button type="button" onClick={() => setShowReplenishModal(true)}>
+                Replenish
+              </Button>
+            ) : null}
             <ActionMenu
               ariaLabel={`Manage ${property.name}`}
               items={[
@@ -366,42 +317,13 @@ export const PropertyDetailPage: React.FC = () => {
                   label: "View on billing",
                   onSelect: () => navigate(`/billing?propertyId=${property.id}`),
                 },
-                ...(canWrite
+                ...(canManageProperty
                   ? [
-                      ...(canManagePropertySettings
-                        ? isArchived
-                          ? [
-                              {
-                                label: "Restore property",
-                                onSelect: () => void handlePropertyArchive(),
-                              },
-                            ]
-                          : [
-                              {
-                                label: "Edit property",
-                                onSelect: () => setShowEditModal(true),
-                              },
-                              {
-                                label: "Archive property",
-                                onSelect: () => setShowArchiveConfirm(true),
-                                danger: true,
-                              },
-                            ]
-                        : []),
-                      ...(!isArchived
-                        ? [
-                            {
-                              label: "Link stock location",
-                              onSelect: () => {
-                                setLinkLocationId("");
-                                setLinkError("");
-                                setShowLinkModal(true);
-                              },
-                            },
-                          ]
-                        : []),
+                      { label: "Return stock", onSelect: () => setShowReturnModal(true) },
+                      { label: "Move to another property", onSelect: () => setShowTransferModal(true) },
                     ]
                   : []),
+                { label: "Property settings", onSelect: () => setTab("settings") },
               ]}
             />
           </div>
@@ -414,227 +336,242 @@ export const PropertyDetailPage: React.FC = () => {
         </div>
       ) : !property.clientId ? (
         <div className="property-warning-banner">
-          This property has no billing client. Assign one via Edit property before replenishing — bill-back can&apos;t be queued without a client.
+          This property has no billing client. Add one in{" "}
+          <button type="button" className="link-button" onClick={() => setTab("settings")}>
+            Settings
+          </button>{" "}
+          before sending stock: charges can&apos;t be billed without a client.
         </div>
       ) : null}
 
-      <Card className="property-allocation-panel">
-        <SectionHeader
-          title="Stocked items"
-          compact
-        />
+      <Tabs
+        items={[
+          { key: "overview", label: "Overview" },
+          { key: "settings", label: "Settings" },
+        ]}
+        active={tab}
+        onChange={(key) => setTab(key as TabKey)}
+      />
 
-        {sortedStockedItems.length === 0 ? (
-          <EmptyState
-            title="No stocked items yet"
-          />
-        ) : (
-          <div className="property-supply-grid">
-            {sortedStockedItems.map((item) => {
-              const allocated = Number(item.allocatedSinceInvoice) || 0;
-              const unitCode = allSupplyItems.find((i) => i.id === item.supplyItemId)?.baseUnit?.code;
-              const unitName = unitWord(unitCode, 2);
-              const isEditingPar = parEditId === item.id;
-              const isBusy = itemActionBusyId === item.id;
-              return (
-                <article key={item.id} className="property-supply-card">
-                  <div className="property-supply-card-header">
-                    <strong>{item.supplyItem?.name || "Supply item"}</strong>
+      {tab === "overview" ? (
+        <>
+          <Card>
+            <SectionHeader
+              title={`Unbilled lines (${propertyUnbilled.length})`}
+              compact
+              actions={
+                <Link to={`/billing?propertyId=${property.id}`} className="property-inline-link">
+                  View on Billing
+                </Link>
+              }
+            />
+            {propertyUnbilled.length === 0 ? (
+              <EmptyState
+                title="Nothing to bill yet"
+                body={canManageProperty ? "Stock you send to this property shows up here until it's invoiced." : undefined}
+                primaryLabel={canManageProperty ? "Replenish" : undefined}
+                onPrimary={canManageProperty ? () => setShowReplenishModal(true) : undefined}
+              />
+            ) : (
+              <>
+                <p className="property-unbilled-summary">
+                  Charges {formatCurrency(unbilledTotals.charges)} · Credits {formatCurrency(unbilledTotals.credits)} · Net{" "}
+                  {formatCurrency(unbilledTotals.net)}
+                </p>
+                <div className="table-wrapper">
+                  <table className="inventory-table">
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>Item</th>
+                        <th>Qty</th>
+                        <th>Amount</th>
+                        <th>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {propertyUnbilled.map((line) => {
+                        const qty = Number(line.baseQtyDeployed) || 0;
+                        return (
+                          <tr key={line.id}>
+                            <td>{line.isCredit ? "Credit" : "Charge"}</td>
+                            <td>{line.supplyItem?.name || line.sku?.name || "—"}</td>
+                            <td>
+                              {formatQty(qty)} {unitWord(unitCodeOf(line.supplyItemId), qty)}
+                            </td>
+                            <td
+                              className={
+                                line.isCredit
+                                  ? "property-unbilled-amount property-unbilled-amount-credit"
+                                  : "property-unbilled-amount"
+                              }
+                            >
+                              {formatCurrency(line.billBackAmount)}
+                            </td>
+                            <td>{new Date(line.createdAt).toLocaleDateString()}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card>
+            <SectionHeader title="Recent moves" compact />
+            {propertyMoves.length === 0 ? (
+              <EmptyState title="No recent moves" />
+            ) : (
+              <ul className="property-moves-list">
+                {propertyMoves.map((r) => {
+                  const isTransfer = !!r.transferGroupId;
+                  const label = isTransfer
+                    ? r.direction === "return"
+                      ? "Moved out"
+                      : "Moved in"
+                    : r.direction === "return"
+                      ? "Returned"
+                      : "Sent";
+                  const lines = r.lines || [];
+                  const shown = lines.slice(0, 3).map((l) => {
+                    const q = Number(l.baseQtyDeployed) || 0;
+                    return `${l.supplyItem?.name || l.sku?.name || "Item"} ${formatQty(Math.abs(q))} ${unitWord(unitCodeOf(l.supplyItemId), Math.abs(q))}`;
+                  });
+                  const more = lines.length > 3 ? ` +${lines.length - 3} more` : "";
+                  return (
+                    <li key={r.id}>
+                      <strong>{label}</strong> · {r.stockLocation?.name || "Location"}
+                      {shown.length > 0 ? ` · ${shown.join(", ")}${more}` : ""} ·{" "}
+                      {new Date(r.createdAt).toLocaleString()}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </>
+      ) : (
+        <>
+          <Card>
+            <SectionHeader
+              title="Details"
+              compact
+              actions={
+                canManagePropertySettings && !isArchived ? (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setShowEditModal(true)}>
+                    Edit details
+                  </Button>
+                ) : null
+              }
+            />
+            <dl className="property-details-list">
+              <div>
+                <dt>Name</dt>
+                <dd>{property.name}</dd>
+              </div>
+              <div>
+                <dt>Address</dt>
+                <dd>{property.location || "—"}</dd>
+              </div>
+              <div>
+                <dt>Billing client</dt>
+                <dd>{propertyClient?.name || <Badge tone="warning">No billing client</Badge>}</dd>
+              </div>
+              <div>
+                <dt>Markup override</dt>
+                <dd>{hasMarkup ? formatPercent(property.markupPercentage) : "Uses the client’s default"}</dd>
+              </div>
+            </dl>
+          </Card>
+
+          <Card>
+            <SectionHeader
+              title="Linked stock locations"
+              description="Stock is sent to this property from these locations."
+              compact
+              actions={
+                canManageProperty ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setLinkLocationId("");
+                      setLinkError("");
+                      setShowLinkModal(true);
+                    }}
+                    disabled={availableLocationsToLink.length === 0}
+                  >
+                    Link a location
+                  </Button>
+                ) : null
+              }
+            />
+            {linkedLocations.length === 0 ? (
+              <EmptyState
+                title="No stock location linked"
+                body="Link a stock location so you can send stock to this property."
+              />
+            ) : (
+              <ul className="property-location-list">
+                {linkedLocations.map((loc) => (
+                  <li key={loc.id}>
+                    <span>{loc.name}</span>
                     {canManageProperty ? (
-                      <ActionMenu
-                        label="Actions"
-                        ariaLabel={`Actions for ${item.supplyItem?.name || "stocked item"}`}
-                        items={[
-                          {
-                            label: "Return to stock",
-                            onSelect: () => {
-                              setReturnSupplyItemId(item.supplyItemId);
-                              setShowReturnModal(true);
-                            },
-                          },
-                          {
-                            label: "Move to another property",
-                            onSelect: () => {
-                              setTransferSupplyItemId(item.supplyItemId);
-                              setShowTransferModal(true);
-                            },
-                          },
-                          {
-                            label: "Remove from property",
-                            onSelect: () => setRemoveTarget(item),
-                            danger: true,
-                          },
-                        ]}
-                      />
-                    ) : null}
-                  </div>
-                  <p>
-                    {allocated > 0.000001
-                      ? `${formatQty(allocated, 2)} ${unitWord(unitCode, allocated)} sent since the last invoice`
-                      : "Nothing sent since the last invoice"}
-                    {item.recentSkuNames.length > 0 ? ` · ${item.recentSkuNames.join(", ")}` : ""}
-                  </p>
-                  <div className="property-supply-card-par">
-                    <span title="The amount you aim to keep at this property">Keep stocked at</span>
-                    {isEditingPar ? (
-                      <div className="property-supply-card-par-edit">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={parEditValue}
-                          onChange={(e) => setParEditValue(e.target.value)}
-                          autoFocus
-                        />
-                        <Button type="button" variant="secondary" size="sm" onClick={() => handleSaveParEdit(item)} disabled={isBusy}>
-                          Save
-                        </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setParEditId("")} aria-label="Cancel">
-                          <Icon name="close" size={16} />
-                        </Button>
-                      </div>
-                    ) : (
-                      <button
+                      <Button
                         type="button"
-                        className="property-supply-card-par-value"
-                        onClick={() => canManageProperty && handleStartParEdit(item)}
-                        disabled={!canManageProperty}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setUnlinkTarget(loc)}
+                        aria-label={`Unlink ${loc.name}`}
                       >
-                        {Number(item.parQuantity) > 0
-                          ? `${formatQty(Number(item.parQuantity), 2)} ${unitName}`
-                          : "Not set"}
-                      </button>
-                    )}
-                  </div>
-                  {canManageProperty ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setReplenishSupplyItemId(item.supplyItemId);
-                        setShowReplenishModal(true);
-                      }}
-                    >
-                      {allocated > 0.000001 ? "Send more" : "Send stock"}
+                        Unlink
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <UsualItemsPanel
+            propertyId={property.id}
+            propertyName={property.name}
+            items={usualItems}
+            allSupplyItems={allSupplyItems}
+            otherProperties={properties.filter((p) => p.id !== property.id && !p.archivedAt)}
+            canManage={canManageProperty}
+            onChanged={refreshAll}
+          />
+
+          {canManagePropertySettings ? (
+            <Card>
+              <SectionHeader
+                title={isArchived ? "Restore property" : "Archive property"}
+                description={
+                  isArchived
+                    ? "Restoring lets you send stock and change this property again."
+                    : "Archived properties stay viewable with their billing history, but can't be changed or used for stock."
+                }
+                compact
+                actions={
+                  isArchived ? (
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void handlePropertyArchive()}>
+                      Restore property
                     </Button>
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
-        )}
-        {canManageProperty ? (
-          <form className="property-add-item-form" onSubmit={handleAddStockedItem}>
-            <FormField label="Add a stocked item" className="property-add-item-field">
-              {(inputProps) => (
-                <select
-                  {...inputProps}
-                  value={addItemSupplyItemId}
-                  onChange={(e) => setAddItemSupplyItemId(e.target.value)}
-                >
-                  <option value="">
-                    {availableItemsToAdd.length === 0 ? "All supply items already added" : "Select supply item…"}
-                  </option>
-                  {availableItemsToAdd.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </FormField>
-            <FormField label="Keep stocked at" className="property-add-item-field">
-              {(inputProps) => (
-                <input
-                  {...inputProps}
-                  type="number"
-                  min="0"
-                  step="any"
-                  placeholder="Optional"
-                  value={addItemParQty}
-                  onChange={(e) => setAddItemParQty(e.target.value)}
-                />
-              )}
-            </FormField>
-            <Button type="submit" variant="secondary" size="sm" disabled={addItemBusy || !addItemSupplyItemId}>
-              {addItemBusy ? "Adding…" : "Add item"}
-            </Button>
-          </form>
-        ) : null}
-        {addItemError && <p className="property-form-error">{addItemError}</p>}
-      </Card>
-
-      <Card>
-        <SectionHeader
-          title={`Unbilled lines (${propertyUnbilled.length})`}
-          compact
-          actions={
-            <Link to={`/billing?propertyId=${property.id}`} className="property-inline-link">
-              View on Billing
-            </Link>
-          }
-        />
-        {propertyUnbilled.length === 0 ? (
-          <EmptyState
-            title="No unbilled lines"
-          />
-        ) : (
-          <>
-            <p className="property-unbilled-summary">
-              Charges ${unbilledTotals.charges.toFixed(2)} · Credits ${unbilledTotals.credits.toFixed(2)} · Net ${unbilledTotals.net.toFixed(2)}
-            </p>
-            <div className="table-wrapper">
-              <table className="inventory-table">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>Item</th>
-                    <th>Qty</th>
-                    <th>Amount</th>
-                    <th>Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {propertyUnbilled.map((line) => (
-                    <tr key={line.id}>
-                      <td>{line.isCredit ? "Credit" : "Charge"}</td>
-                      <td>{line.supplyItem?.name || line.sku?.name || "—"}</td>
-                      <td>{Number(line.baseQtyDeployed).toFixed(2)}</td>
-                      <td className={line.isCredit ? "property-unbilled-amount property-unbilled-amount-credit" : "property-unbilled-amount"}>
-                        ${Number(line.billBackAmount).toFixed(2)}
-                      </td>
-                      <td>{new Date(line.createdAt).toLocaleDateString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </Card>
-
-      <Card>
-        <SectionHeader title="Recent moves" compact />
-        {propertyMoves.length === 0 ? (
-          <EmptyState
-            title="No recent moves"
-          />
-        ) : (
-          <ul className="property-moves-list">
-            {propertyMoves.map((r) => {
-              const isTransfer = !!r.transferGroupId;
-              const label = isTransfer ? (r.direction === "return" ? "transfer out" : "transfer in") : r.direction;
-              return (
-                <li key={r.id}>
-                  <strong>{label}</strong>
-                  {isTransfer ? " · pass-through" : ""} · {r.stockLocation?.name || "Location"} · {(r.lines || []).length} line(s) · {new Date(r.createdAt).toLocaleString()}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+                  ) : (
+                    <Button type="button" variant="danger" size="sm" onClick={() => setShowArchiveConfirm(true)}>
+                      Archive property
+                    </Button>
+                  )
+                }
+              />
+            </Card>
+          ) : null}
+        </>
+      )}
 
       <Modal
         open={showEditModal}
@@ -696,18 +633,16 @@ export const PropertyDetailPage: React.FC = () => {
           clients={clients}
           stockLocations={stockLocations}
           initialPropertyId={property.id}
-          initialSupplyItemId={replenishSupplyItemId || undefined}
           onClose={() => setShowReplenishModal(false)}
-          onSuccess={handleStockFlowSuccess}
+          onSuccess={refreshAll}
         />
       )}
 
       {showReturnModal && canManageProperty && (
         <ReturnStockModal
           propertyId={property.id}
-          supplyItemId={returnSupplyItemId}
           onClose={() => setShowReturnModal(false)}
-          onSuccess={handleStockFlowSuccess}
+          onSuccess={refreshAll}
         />
       )}
       {showTransferModal && canManageProperty && (
@@ -716,9 +651,8 @@ export const PropertyDetailPage: React.FC = () => {
           clients={clients}
           stockLocations={stockLocations}
           initialFromPropertyId={property.id}
-          supplyItemId={transferSupplyItemId}
           onClose={() => setShowTransferModal(false)}
-          onSuccess={handleStockFlowSuccess}
+          onSuccess={refreshAll}
         />
       )}
     </div>

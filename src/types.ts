@@ -9,6 +9,20 @@ export type Property = {
   updatedAt: string;
 };
 
+/** One row of "Add several properties at once". */
+export type BulkPropertyRow = {
+  name: string;
+  location?: string;
+  clientId?: string;
+  markupPercentage?: number | string;
+};
+
+export type BulkPropertyResult = {
+  created: Property[];
+  createdCount: number;
+  linkedLocationIds: string[];
+};
+
 export type PropertyFormValues = {
   name: string;
   location: string;

@@ -15,6 +15,8 @@ type Props = {
   invalid?: boolean;
   "aria-describedby"?: string;
   placeholder?: string;
+  /** Hide the helper line (for dense lists). The unit suffix still shows. */
+  compact?: boolean;
 };
 
 /**
@@ -33,6 +35,7 @@ export const QuantityField: React.FC<Props> = ({
   invalid,
   "aria-describedby": outerDescribedBy,
   placeholder,
+  compact = false,
 }) => {
   const helpId = useId();
   const n = Number(value);
@@ -70,7 +73,7 @@ export const QuantityField: React.FC<Props> = ({
           disabled={disabled}
           required={required}
           aria-invalid={invalid || undefined}
-          aria-describedby={[outerDescribedBy, helpId].filter(Boolean).join(" ")}
+          aria-describedby={[outerDescribedBy, compact ? "" : helpId].filter(Boolean).join(" ") || undefined}
         />
         {unitCode ? (
           <span className="quantity-unit" aria-hidden="true">
@@ -78,9 +81,11 @@ export const QuantityField: React.FC<Props> = ({
           </span>
         ) : null}
       </div>
-      <span className="quantity-help" id={helpId}>
-        {help}
-      </span>
+      {compact ? null : (
+        <span className="quantity-help" id={helpId}>
+          {help}
+        </span>
+      )}
     </div>
   );
 };
