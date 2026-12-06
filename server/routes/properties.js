@@ -12,11 +12,18 @@ import {
 } from "../middleware/propertyScope.js";
 import {
   canCreateProperty,
+  canCreateResource,
   getPlanLimits,
   isTrialExpired,
   toPlanLimitResponse,
 } from "../trialManager.js";
 import { propertySupplyItemOps, LedgerValidationError } from "../stockLedger.js";
+import {
+  createPropertiesBatch,
+  PropertyBulkValidationError,
+  PropertyBulkLimitError,
+  PropertyBulkRequestError,
+} from "../propertyBulk.js";
 import { mapStockDomainError } from "../middleware/catalogueAuth.js";
 
 /**
@@ -308,6 +315,72 @@ app.delete("/api/properties/:id", authenticateToken, async (req, res) => {
   }
 });
 
+// Create several properties at once (all-or-nothing), enforcing the plan limit for the whole batch.
+app.post("/api/properties/bulk", authenticateToken, async (req, res) => {
+  try {
+    const currentUser = await loadCurrentUser(req);
+    if (!currentUser || !currentUser.teamId) {
+      return res.status(400).json({ message: "User does not belong to a team." });
+    }
+    if (!userHasPageAccess(currentUser, "inventory")) {
+      return res.status(403).json({ message: "You do not have access to Inventory." });
+    }
+    if (currentUser.teamRole !== "owner") {
+      return res.status(403).json({ message: "Only team owners can create properties." });
+    }
+    const team = await teamOps.findById(currentUser.teamId);
+    if (!team) return res.status(404).json({ message: "Team not found." });
+    let organization = await organizationOps.findById(team.organizationId);
+    if (!organization) return res.status(404).json({ message: "Organization not found." });
+    if (organization.isOnTrial && isTrialExpired(organization)) {
+      const freeLimits = getPlanLimits("free");
+      await organizationOps.update(organization.id, {
+        plan: "free",
+        isOnTrial: false,
+        trialEndsAt: null,
+        trialPlan: null,
+        maxProperties: freeLimits.maxProperties ?? 1,
+      });
+      organization = await organizationOps.findById(organization.id);
+    }
+
+    const { created, linkedLocationIds } = await createPropertiesBatch({
+      teamId: currentUser.teamId,
+      rows: req.body?.properties,
+      stockLocationIds: req.body?.stockLocationIds,
+      checkLimit: async (newCount) => {
+        const count = await propertyOps.countByTeam(team.id);
+        // N more fit iff count + N - 1 is allowed (see canCreateResource).
+        const check = canCreateResource(organization, "properties", count + newCount - 1);
+        return {
+          ...check,
+          used: count,
+          allowed: check.allowed,
+          remaining: check.max == null ? undefined : Math.max(0, check.max - count),
+        };
+      },
+    });
+    res.status(201).json({ created, createdCount: created.length, linkedLocationIds });
+  } catch (error) {
+    if (error instanceof PropertyBulkValidationError) {
+      return res.status(400).json({ message: error.message, code: error.code, rows: error.rows });
+    }
+    if (error instanceof PropertyBulkRequestError) {
+      return res.status(400).json({ message: error.message, code: error.code });
+    }
+    if (error instanceof PropertyBulkLimitError) {
+      const { check, remaining } = error;
+      const room =
+        remaining === 0
+          ? `Your plan allows ${check.max} ${check.max === 1 ? "property" : "properties"} and you have ${check.used}. Upgrade your plan to add more.`
+          : `Your plan has room for ${remaining} more ${remaining === 1 ? "property" : "properties"}, but you tried to add more. Remove some rows or upgrade your plan.`;
+      return res.status(403).json({ ...toPlanLimitResponse(check, room), remaining });
+    }
+    console.error("Error bulk creating properties:", error);
+    res.status(500).json({ message: "Error creating properties" });
+  }
+});
+
 // ==================== PROPERTY SUPPLY ITEM ROUTES ====================
 // Standing list of supply items a property is stocked with, each with an optional
 // par quantity, plus the net quantity allocated since the last invoice.
@@ -327,6 +400,33 @@ app.get(
     } catch (error) {
       console.error("Error listing property supply items:", error);
       res.status(500).json({ message: "Error listing property supply items" });
+    }
+  }
+);
+
+app.post(
+  "/api/properties/:id/supply-items/bulk",
+  authenticateToken,
+  requireInventoryWrite,
+  async (req, res) => {
+    try {
+      if (!assertPropertyAccess(res, req.currentUser, req.params.id)) return;
+      const result = await propertySupplyItemOps.upsertMany(
+        req.currentUser.teamId,
+        req.params.id,
+        req.body?.items
+      );
+      res.status(201).json(result);
+    } catch (error) {
+      if (error instanceof LedgerValidationError) {
+        return res.status(400).json({
+          message: error.message,
+          code: error.details?.rows ? "BULK_INVALID" : error.code,
+          rows: error.details?.rows,
+        });
+      }
+      console.error("Error bulk updating property supply items:", error);
+      res.status(500).json({ message: "Error updating property supply items" });
     }
   }
 );
