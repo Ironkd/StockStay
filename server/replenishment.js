@@ -13,6 +13,7 @@ import {
   Decimal,
   QTY_DP,
   MONEY_DP,
+  trimQty,
 } from "./decimalUtil.js";
 import {
   postBreakPackMove,
@@ -461,7 +462,7 @@ export async function createReturn({
   const remaining = toDecimal(original.baseQtyDeployed).sub(alreadyReturned);
   if (qty.gt(remaining)) {
     throw new ReplenishmentError(
-      `Return quantity exceeds remaining unreverted amount (${qtyStr(remaining)})`,
+      `You can return at most ${trimQty(remaining)} from this delivery`,
       "VALIDATION",
       { remaining: qtyStr(remaining) }
     );

@@ -148,7 +148,7 @@ export const ActivityModal: React.FC<Props> = ({
                       </td>
                       <td>
                         {delta > 0 ? "+" : ""}
-                        {formatQty(delta, 4)}
+                        {formatQty(delta)}
                       </td>
                       <td>{t.unitPrice != null ? formatCurrency(t.unitPrice) : "—"}</td>
                       <td>{t.reason || "—"}</td>

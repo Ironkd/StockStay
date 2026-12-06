@@ -4,7 +4,8 @@ import { replenishmentApi } from "../services/replenishmentApi";
 import { StockFlowModal } from "./StockFlowModal";
 import { Button, EmptyState, FormField } from "./ui";
 import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
-import { formatQty } from "../utils/format";
+import { formatCurrency, formatQty, toInputString } from "../utils/format";
+import { QuantityField } from "./stock/QuantityField";
 import { unitWord } from "../utils/units";
 
 type Props = {
@@ -29,6 +30,8 @@ export const ReturnStockModal: React.FC<Props> = ({
   const [options, setOptions] = useState<ChargeOption[]>([]);
   const [lineId, setLineId] = useState("");
   const [baseQty, setBaseQty] = useState("");
+  /** "Return all" was used: send the exact remainder, not the rounded number shown in the box. */
+  const [returnAll, setReturnAll] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
   const [error, setError] = useState("");
@@ -69,6 +72,10 @@ export const ReturnStockModal: React.FC<Props> = ({
     };
   }, [propertyId, supplyItemId]);
 
+  useEffect(() => {
+    setReturnAll(false);
+  }, [lineId]);
+
   const selected = useMemo(
     () => options.find((o) => o.line.id === lineId) || null,
     [options, lineId]
@@ -101,7 +108,7 @@ export const ReturnStockModal: React.FC<Props> = ({
       setError("Choose which delivery you’re returning from.");
       return;
     }
-    const qty = Number(baseQty);
+    const qty = returnAll && selected ? selected.remaining : Number(baseQty);
     if (!(qty > 0)) {
       setError("Enter how many you’re returning.");
       return;
@@ -171,32 +178,43 @@ export const ReturnStockModal: React.FC<Props> = ({
             <p className="stock-form-note">
               Originally sent {formatQty(Number(selected.line.baseQtyDeployed), 2)}{" "}
               {unitWord(unitCodeOf(selected.line.supplyItemId), Number(selected.line.baseQtyDeployed))} ·{" "}
-              {formatQty(selected.remaining, 2)} {unitWord(unitCodeOf(selected.line.supplyItemId), selected.remaining)} can still be returned · the client was charged $
-              {Number(selected.line.billBackAmount).toFixed(2)}
+              {formatQty(selected.remaining, 2)} {unitWord(unitCodeOf(selected.line.supplyItemId), selected.remaining)} can still be returned · the client was charged {formatCurrency(selected.line.billBackAmount)}
             </p>
           ) : null}
 
-          <FormField
-            label={
-              selected
-                ? `How many ${unitWord(unitCodeOf(selected.line.supplyItemId), 2)} are you returning?`
-                : "How many are you returning?"
-            }
-            required
-          >
+          <FormField label="How many are you returning?" required>
             {(inputProps) => (
-              <input
-                {...inputProps}
-                type="number"
-                min="0"
-                step="any"
+              <QuantityField
+                id={inputProps.id}
+                aria-describedby={inputProps["aria-describedby"]}
                 value={baseQty}
-                onChange={(e) => setBaseQty(e.target.value)}
+                onChange={(v) => {
+                  setBaseQty(v);
+                  setReturnAll(false);
+                }}
+                unitCode={selected ? unitCodeOf(selected.line.supplyItemId) ?? "ea" : undefined}
                 required
                 disabled={loading}
               />
             )}
           </FormField>
+          {selected && selected.remaining > 0 ? (
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={loading}
+                onClick={() => {
+                  setBaseQty(toInputString(selected.remaining));
+                  setReturnAll(true);
+                }}
+              >
+                Return all ({formatQty(selected.remaining)}{" "}
+                {unitWord(unitCodeOf(selected.line.supplyItemId), selected.remaining)})
+              </Button>
+            </div>
+          ) : null}
 
           <div className="form-actions">
             <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>

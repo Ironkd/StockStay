@@ -74,8 +74,8 @@ export const AdjustStockModal: React.FC<Props> = ({
   const delta = nextPacks == null ? null : nextPacks - current;
 
   const describe = (packs: number) =>
-    `${formatQty(packs, 4)} ${packs === 1 ? "pack" : "packs"}${
-      canCountItems ? ` (${formatQty(packs * packSize, 4)} ${unitName})` : ""
+    `${formatQty(packs)} ${packs === 1 ? "pack" : "packs"}${
+      canCountItems ? ` (${formatQty(packs * packSize)} ${unitName})` : ""
     }`;
 
   const chooseMode = (next: string) => {

@@ -4,6 +4,7 @@
  */
 
 import nodemailer from "nodemailer";
+import { trimQty, money2, unitRateStr } from "./decimalUtil.js";
 
 const APP_URL = process.env.APP_URL || "http://localhost:5173";
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
@@ -142,7 +143,7 @@ function buildInvoiceEmailHtml(invoice, team = null) {
   const itemsRows = items
     .map(
       (item) =>
-        `<tr><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;">${escapeHtml(item.name)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${Number(item.quantity)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">$${Number(item.unitPrice).toFixed(2)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">$${Number(item.total).toFixed(2)}</td></tr>`
+        `<tr><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;">${escapeHtml(item.name)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${trimQty(item.quantity)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">$${unitRateStr(item.unitPrice)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">$${Number(item.total).toFixed(2)}</td></tr>`
     )
     .join("");
   const subtotal = Number(invoice.subtotal) ?? 0;
@@ -230,8 +231,8 @@ export async function sendInvoiceEmail(to, clientName, invoice, team = null, pdf
   const html = buildInvoiceEmailHtml(invoice, team);
   const itemList =
     Array.isArray(invoice.lines) && invoice.lines.length > 0
-      ? invoice.lines.map((i) => `${i.description} x${i.quantity} = $${i.amount}`).join("\n")
-      : (invoice.items || []).map((i) => `${i.name} x${i.quantity} = $${i.total}`).join("\n");
+      ? invoice.lines.map((i) => `${i.description} x${trimQty(i.quantity)} = $${money2(i.amount)}`).join("\n")
+      : (invoice.items || []).map((i) => `${i.name} x${trimQty(i.quantity)} = $${money2(i.total)}`).join("\n");
   const text = `Invoice ${invoice.invoiceNumber}\n\n${clientName}\nDate: ${invoice.date}\nDue: ${invoice.dueDate}\n\nItems:\n${itemList}\n\nSubtotal: $${(invoice.subtotal ?? 0).toFixed(2)}\nTax: $${(invoice.tax ?? 0).toFixed(2)}\nTotal: $${(invoice.total ?? 0).toFixed(2)}\n\n— Stock Stay`;
 
   const attachments = [];

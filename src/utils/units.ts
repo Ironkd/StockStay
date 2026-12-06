@@ -91,7 +91,26 @@ export function packSizeHelp(unitCode?: string): string {
 export function unitWord(unitCode: string | undefined, qty: number): string {
   if (!unitCode || unitCode === "ea") return qty === 1 ? "item" : "items";
   if (unitCode === "pack") return qty === 1 ? "pack" : "packs";
+  if (unitCode === "l") return qty === 1 ? "litre" : "litres";
   return unitCode;
+}
+
+/** Full unit name for sentences: "millilitres", "litres", "grams", "kilograms", "items". */
+export function unitNameLong(unitCode?: string): string {
+  switch (unitCode) {
+    case "ml":
+      return "millilitres";
+    case "l":
+      return "litres";
+    case "g":
+      return "grams";
+    case "kg":
+      return "kilograms";
+    case "pack":
+      return "packs";
+    default:
+      return "items";
+  }
 }
 
 const MEASURED = new Set(["ml", "l", "g", "kg"]);
@@ -102,7 +121,7 @@ export function isMeasured(unitCode?: string): boolean {
 }
 
 function fmt(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
 /** "pack of 24" / "single" for counted items; "2,250 ml pack" for liquids and weights. */

@@ -5,7 +5,7 @@
 
 import { DateTime } from "luxon";
 import { prisma } from "./db.js";
-import { moneyStr, qtyStr, Decimal } from "./decimalUtil.js";
+import { moneyStr, qtyStr, Decimal, trimQty, money2, unitRateStr } from "./decimalUtil.js";
 
 const MONEY_DP = 4;
 
@@ -561,9 +561,9 @@ export function invoiceLinesToCsvRows(invoice) {
       billingPeriodEnd: periodEnd,
       property: line.property?.name || "",
       description: line.description || line.name || "",
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      amount: line.amount ?? line.total,
+      quantity: trimQty(line.quantity),
+      unitPrice: unitRateStr(line.unitPrice),
+      amount: money2(line.amount ?? line.total),
       tax: invoice.tax,
       total: invoice.total,
     });

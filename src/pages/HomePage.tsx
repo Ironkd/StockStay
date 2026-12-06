@@ -6,6 +6,7 @@ import { useInvoices } from "../hooks/useInvoices";
 import { Icon } from "../components/ui/Icon";
 import { useProperties } from "../hooks/useProperties";
 import { useAuth } from "../contexts/useAuth";
+import { formatCurrency } from "../utils/format";
 import type { Invoice, LocationLowStockRow, Sku, UnbilledLine } from "../types";
 import { SectionHeader } from "../components/ui/SectionHeader";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -346,7 +347,7 @@ export const HomePage: React.FC = () => {
               <div className="overdue-summary">
                 <div className="overdue-stat">
                   <span className="overdue-label">Total Overdue:</span>
-                  <span className="overdue-amount">${stats.overdueTotal.toFixed(2)}</span>
+                  <span className="overdue-amount">{formatCurrency(stats.overdueTotal)}</span>
                 </div>
                 <div className="overdue-stat">
                   <span className="overdue-label">Count:</span>
@@ -373,7 +374,7 @@ export const HomePage: React.FC = () => {
                           {invoice.dueDateLabel}
                           <span className="days-overdue"> ({invoice.daysOverdue} days)</span>
                         </td>
-                        <td className="amount-cell">${invoice.total.toFixed(2)}</td>
+                        <td className="amount-cell">{formatCurrency(invoice.total)}</td>
                         <td>
                           <span className="status-badge overdue-badge">
                             {invoice.status.toUpperCase()}

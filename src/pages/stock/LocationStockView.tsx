@@ -264,12 +264,12 @@ export const LocationStockView: React.FC<Props> = ({
     const only = r.skus.length === 1 ? r.skus[0] : null;
     return (
       <>
-        {formatQty(r.base, 4)} {unitWord(r.unitCode, r.base)}
+        {formatQty(r.base)} {unitWord(r.unitCode, r.base)}
         <small>
           {only
-            ? `${formatQty(r.packs, 4)} × ${packLabel(only, r.unitCode)}`
+            ? `${formatQty(r.packs)} × ${packLabel(only, r.unitCode)}`
             : `${r.skus.length} packs`}
-          {r.reorderPoint > 0 ? ` · reorder at ${formatQty(r.reorderPoint, 4)}` : ""}
+          {r.reorderPoint > 0 ? ` · reorder at ${formatQty(r.reorderPoint)}` : ""}
         </small>
       </>
     );
@@ -504,9 +504,9 @@ export const LocationStockView: React.FC<Props> = ({
                                             {packLabel(sku, r.unitCode)}
                                           </td>
                                           <td>
-                                            {formatQty(packs, 4)} packs
+                                            {formatQty(packs)} packs
                                             <div className="checklist-label-meta">
-                                              {formatQty(packs * size, 4)} {unitWord(r.unitCode, packs * size)}
+                                              {formatQty(packs * size)} {unitWord(r.unitCode, packs * size)}
                                             </div>
                                           </td>
                                           <td>

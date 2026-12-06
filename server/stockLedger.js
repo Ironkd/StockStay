@@ -883,6 +883,85 @@ export const propertySupplyItemOps = {
     };
   },
 
+  /**
+   * Add or update several usual items for a property at once (all-or-nothing).
+   * @param {Array<{ supplyItemId: string, parQuantity?: number|string }>} items
+   */
+  async upsertMany(teamId, propertyId, items) {
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new LedgerValidationError("Choose at least one item to add.");
+    }
+    if (items.length > 200) {
+      throw new LedgerValidationError("You can add at most 200 items at once.");
+    }
+    const property = await prisma.property.findFirst({ where: { id: propertyId, teamId } });
+    if (!property) {
+      throw new LedgerValidationError("Property not found for team");
+    }
+    if (property.archivedAt) {
+      throw new LedgerValidationError("Archived properties cannot be changed.");
+    }
+
+    const ids = [...new Set(items.map((i) => i?.supplyItemId).filter((id) => typeof id === "string" && id))];
+    const [found, existingRows] = await Promise.all([
+      prisma.supplyItem.findMany({
+        where: { id: { in: ids }, teamId, archivedAt: null },
+        select: { id: true },
+      }),
+      prisma.propertySupplyItem.findMany({ where: { propertyId, supplyItemId: { in: ids } }, select: { supplyItemId: true } }),
+    ]);
+    const okIds = new Set(found.map((s) => s.id));
+    const alreadyThere = new Set(existingRows.map((r) => r.supplyItemId));
+
+    const errors = [];
+    const seen = new Set();
+    const clean = [];
+    items.forEach((raw, index) => {
+      const supplyItemId = typeof raw?.supplyItemId === "string" ? raw.supplyItemId : "";
+      if (!supplyItemId || !okIds.has(supplyItemId)) {
+        errors.push({ index, field: "supplyItemId", message: "That item no longer exists." });
+        return;
+      }
+      if (seen.has(supplyItemId)) {
+        errors.push({ index, field: "supplyItemId", message: "That item is in the list twice." });
+        return;
+      }
+      seen.add(supplyItemId);
+      let par;
+      try {
+        par = quantizeQty(raw.parQuantity === undefined || raw.parQuantity === null || raw.parQuantity === "" ? 0 : raw.parQuantity);
+      } catch {
+        errors.push({ index, field: "parQuantity", message: "Keep-stocked-at must be a number." });
+        return;
+      }
+      if (par.lt(0)) {
+        errors.push({ index, field: "parQuantity", message: "Keep-stocked-at can’t be negative." });
+        return;
+      }
+      clean.push({ supplyItemId, par });
+    });
+    if (errors.length > 0) {
+      throw new LedgerValidationError(
+        errors.length === 1 ? errors[0].message : `${errors.length} items need attention.`,
+        { rows: errors }
+      );
+    }
+
+    await prisma.$transaction(
+      clean.map(({ supplyItemId, par }) =>
+        prisma.propertySupplyItem.upsert({
+          where: { propertyId_supplyItemId: { propertyId, supplyItemId } },
+          create: { propertyId, supplyItemId, parQuantity: par },
+          update: { parQuantity: par },
+        })
+      )
+    );
+    return {
+      added: clean.filter((c) => !alreadyThere.has(c.supplyItemId)).length,
+      updated: clean.filter((c) => alreadyThere.has(c.supplyItemId)).length,
+    };
+  },
+
   async remove(teamId, propertyId, supplyItemId) {
     const property = await prisma.property.findFirst({ where: { id: propertyId, teamId } });
     if (!property) {

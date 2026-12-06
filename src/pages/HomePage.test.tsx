@@ -195,7 +195,7 @@ describe("HomePage", () => {
 
     renderHomePage();
 
-    expect(await screen.findByText("$1200.00")).toBeInTheDocument();
+    expect(await screen.findByText("$1,200.00")).toBeInTheDocument();
     expect(
       screen.getByText(
         (_, element) =>

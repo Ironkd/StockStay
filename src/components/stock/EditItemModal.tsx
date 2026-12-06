@@ -8,7 +8,7 @@ import {
 import { Button, ConfirmDialog, EmptyState, FormField, Modal } from "../ui";
 import { CategoryCombobox } from "./CategoryCombobox";
 import { CountingField } from "./CountingField";
-import { formatCurrency } from "../../utils/format";
+import { formatCurrency, toInputString } from "../../utils/format";
 import { isMeasured, packLabel, packSizeHelp, packTotal, sameBrand } from "../../utils/units";
 import { PackContentsField } from "./PackContentsField";
 
@@ -59,10 +59,10 @@ export const EditItemModal: React.FC<Props> = ({
   const [category, setCategory] = useState(supplyItem.category || "");
   const [unitId, setUnitId] = useState(supplyItem.baseUnitId);
   const [reorderPoint, setReorderPoint] = useState(
-    existingThreshold ? String(Number(existingThreshold.reorderPoint)) : ""
+    existingThreshold ? toInputString(existingThreshold.reorderPoint) : ""
   );
   const [reorderQuantity, setReorderQuantity] = useState(
-    existingThreshold ? String(Number(existingThreshold.reorderQuantity)) : ""
+    existingThreshold ? toInputString(existingThreshold.reorderQuantity) : ""
   );
 
   const [skus, setSkus] = useState<Sku[]>([]);
@@ -171,10 +171,10 @@ export const EditItemModal: React.FC<Props> = ({
       id: sku.id,
       brand: sku.brand || "",
       // We only store the total, so an existing measured pack shows as 1 × total.
-      packSize: isMeasured(unitCode) ? "" : String(Number(sku.packSize)),
-      each: isMeasured(unitCode) ? String(Number(sku.packSize)) : "",
+      packSize: isMeasured(unitCode) ? "" : toInputString(sku.packSize, 4),
+      each: isMeasured(unitCode) ? toInputString(sku.packSize, 4) : "",
       single: !isMeasured(unitCode) && Number(sku.packSize) === 1,
-      purchasePrice: sku.purchasePrice == null ? "" : String(Number(sku.purchasePrice)),
+      purchasePrice: toInputString(sku.purchasePrice, 4),
     });
   };
 
