@@ -39,6 +39,9 @@ Frontend: `npm test -- --run` from repo root.
 | E3-5 | covered | low-stock E2-12 / E7-3 |
 | E3-6 | covered | `e3-e5-stock-flow.test.js` transfer |
 | E3-7 | covered | `e3-e5-stock-flow.test.js` markup |
+| E3-8 | covered | `src/pages/PropertyDetailPage.test.tsx` (Overview vs Settings, URL state, permissions, plain quantities) |
+| E3-9 | covered | `server/tests/api/properties-bulk.test.js` (all-or-nothing, row errors, duplicates, plan limit, owner-only); `BulkAddPropertiesModal.test.tsx`; `PropertiesPage.test.tsx` |
+| E3-10 | covered | `properties-bulk.test.js` (`/supply-items/bulk`); `BulkStockedItemsModal.test.tsx` |
 | E4-1 | covered | `e4-e5-flow.test.js` |
 | E4-2 | covered | `e4-e5-flow.test.js` |
 | E4-3 | todo | bulk import |
@@ -49,6 +52,7 @@ Frontend: `npm test -- --run` from repo root.
 | E4-8 | covered | `e4-e5-flow.test.js` SKU cap |
 | E4-9 | covered | `stock-ux-overhaul.test.js` (`/api/stock-intake`: SKU reuse/auto-create, all-or-nothing, per-row errors, plan limit, roles/tenancy, optional SKU price); `src/components/stock/BulkReceiveModal.test.tsx` |
 | E4-10 | covered | `src/pages/stock/LocationStockView.test.tsx` (no tabs, grouping, search, low filter, packs, activity, read-only) |
+| E5-11 | covered | `QuantityField.test.tsx`; `StockFlowWording.test.tsx` (unit hints, usual-items grouping, exact Return all / Move all); `format.test.ts`; `server/tests/unit/decimalDisplay.test.js` |
 | E5-1 | covered | `e4-e5-flow.test.js` |
 | E5-2 | covered | `e4-e5-flow.test.js` |
 | E5-3 | covered | `e4-e5-flow.test.js` |

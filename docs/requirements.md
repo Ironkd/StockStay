@@ -1,6 +1,6 @@
 # Stock Stay — Requirements & Domain Specification
 
-**Version:** 1.10 (Stock UX overhaul: single-screen Stock, bulk receive, common items, optional SKU price)  
+**Version:** 1.11 (Properties UX: settings tab, bulk add, number-display policy; builds on 1.10 Stock UX overhaul)  
 **Status:** Ready for implementation planning  
 **Audience:** David (product owner), development agents, QA  
 **Last updated:** 2026-08-03
@@ -974,6 +974,10 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E3-5 | As a PM, I want location low-stock indicators to prompt buying / replenish judgment, so that shelves don't run out. | `[modify]` |
 | E3-6 | As a PM, I want to transfer stock between properties via a stock location, so that each leg bills or refunds the correct property's client. | `[modify]` |
 | E3-7 | As a PM, I want to set markup per property (defaulting from the client), so that bill-back reflects my pricing. | `[new]` |
+| E3-8 | As a PM, I want a property's page to focus on sending stock and what's billable (Replenish, unbilled lines, recent moves), with its details, linked stock locations, usual items and archive under a **Settings** tab, so that setup doesn't get in the way of day-to-day use. | `[modify]` |
+| E3-9 | As a PM, I want to add many properties at once (a grid with one Save, all-or-nothing, plan limit checked for the whole batch), so that onboarding a large portfolio isn't one-by-one. | `[new]` |
+| E3-10 | As a PM, I want to add many usual items to a property at once, optionally copying another property's list, so that setting up a similar property is quick. | `[new]` |
+| E5-11 | As a PM, I want quantity boxes to say what they count (items, ml, litres) and what a pack holds, so that I never guess whether "1" is a bottle, a litre or a pack. | `[new]` |
 
 ### E4: Receive and manage stock
 
@@ -1080,6 +1084,23 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | NFR-22 | Cookie disclosure if cookies are used; prefer sessionStorage for auth tokens | Should | **Done** (1.6 — Privacy: sessionStorage auth; AdminJS cookies for `/admin` only; no consent banner) |
 | NFR-23 | User data deletion supported via customer support for alpha (self-serve optional later) | Should | **Done** (1.6 — `docs/support-data-deletion.md`) |
 | NFR-24 | Lightweight dependency hygiene: keep Vite/Prisma (and critical deps) on patched versions | Should | **Done** (1.8 — Vite 6.4.3, Vitest 1.6.1, Prisma 7.9.1 within major; see ops §15) |
+
+---
+
+### 9.1 Number display policy (1.11)
+
+People shouldn't see storage precision. Display and edit boxes follow one rule:
+
+| Kind | Rule | Example |
+|------|------|---------|
+| Quantities | Whole when whole, otherwise at most **2 dp**; tiny non-zero amounts read `<0.01` | `2`, `2.5`, `0.33` |
+| Money | **2 dp** (`formatCurrency`) | `$1,234.50` |
+| Unit rates | 2 dp, but **up to 4 dp when under $1** so a per-ml price is never `$0.00` | `$0.004` |
+| Percentages | Trimmed, at most 2 dp | `12.5%` |
+| Edit inputs | Prefilled with the same trimmed value (`toInputString`); money/pack-size inputs keep up to 4 dp so saving can't silently change them | `2.5`, not `2.500000` |
+| Invoices, PDF, email, CSV | Same rules (`trimQty`, `money2`, `unitRateStr` on the server) | qty `0.33`, unit price `0.004` |
+
+Storage stays 6 dp for quantities and 4 dp for money. "Return all" / "Move all" send the exact remainder, so rounding in the display never blocks returning the last fraction.
 
 ---
 
@@ -1218,3 +1239,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.8 | 2026-08-03 | Probable | Appendix A #14: PITR runbook (`docs/pitr-recovery.md`); Vite 6.4.3 / Vitest 1.6.1 / Prisma 7.9.1 within-major hygiene |
 | 1.9 | 2026-08-03 | Probable | Pre-launch hardening: security ACL (`allowedPropertyIds`, owner-only property update/delete), Decimal invoices, dependency majors, API route split, UX polish; Categories / Organization / UserMembership / BR-10–12 marked Done; post-launch gaps remain (E4-3 bulk import, E4-6 locale units, E7-4/E7-6 reports, NFR-14 event logs) |
 | 1.10 | 2026-12-01 | Probable | Stock UX overhaul (David’s feedback): single-screen Stock view (tabs removed, Activity under More); bulk receive grid + `POST /api/stock-intake`; common-items catalogue + `POST /api/supply-items/bulk`; category dropdown with server-side case canonicalisation; plain-language counting unit and “Items in each pack” wording; SKU price optional until first receipt (nullable `Sku.purchasePrice`/`unitRate`; `PRICE_MISSING` guard on replenishment); stories E2-13, E2-14, E4-9, E4-10; packs identified by item + brand + size (`Sku.brand`, `DUPLICATE_PACK`, generated names); supplier recorded per receipt (`StockTransaction.supplier`); Adjust stock UI (SL-5); plain-language Replenish/Transfer/Return dialogs and property “Keep stocked at / sent since the last invoice” (no “SKU”, “base qty”, “par quantity” jargon); containers × size pack entry; remaining jargon removed (Reports/Shopping list “Reorder when below” with units, “pack types” instead of SKUs in plans/limits/messages, Home “Nothing in stock yet”, receive grid “How many bought” with what it counts) |
+| 1.11 | 2026-12-05 | Probable | Properties UX (David’s feedback): property page split into Overview (Replenish, unbilled lines, recent moves) and Settings (details, linked locations with unlink, usual items, archive) with `?tab=` URL state; `POST /api/properties/bulk` + grid; `POST /api/properties/:id/supply-items/bulk` + picker with copy-from-property; `QuantityField` (unit inside the box + pack hints; litres spelled out); Replenish lists the property’s usual items first; sparing-decimals policy applied app-wide incl. invoices/PDF/email/CSV (§9.1); stories E3-8–E3-10, E5-11 |
