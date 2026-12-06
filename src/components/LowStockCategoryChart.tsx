@@ -1,4 +1,5 @@
 import React from "react";
+import { formatQty } from "../utils/format";
 import {
   BarChart,
   Bar,
@@ -23,10 +24,10 @@ export const LowStockCategoryChart: React.FC<Props> = ({ data }) => {
       <BarChart data={data}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis dataKey="name" />
-        <YAxis />
-        <Tooltip />
+        <YAxis tickFormatter={(v: number) => formatQty(v)} />
+        <Tooltip formatter={(v: unknown) => formatQty(v as number)} />
         <Legend />
-        <Bar dataKey="value" fill="#3b82f6" name="On hand (base)" />
+        <Bar dataKey="value" fill="#3b82f6" name="On hand" />
       </BarChart>
     </ResponsiveContainer>
   );

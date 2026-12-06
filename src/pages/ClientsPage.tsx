@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { AddressAutocomplete } from "../components/AddressAutocomplete";
+import { formatPercent } from "../utils/format";
 import { useAuth } from "../contexts/useAuth";
 import { useToast } from "../contexts/useToast";
 import { useClients } from "../hooks/useClients";
@@ -402,7 +403,7 @@ export const ClientsPage: React.FC = () => {
                           </div>
                         </td>
                         <td>{getBillingFrequencyLabel(client.billingFrequency)}</td>
-                        <td>{Number(client.defaultMarkupPercentage ?? 0)}%</td>
+                        <td>{formatPercent(client.defaultMarkupPercentage ?? 0)}</td>
                         {canWrite ? (
                           <td>
                             <div className="client-table-actions">

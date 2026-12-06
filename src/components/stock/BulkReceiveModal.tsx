@@ -694,7 +694,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
             <div className="bulk-receive-footer">
               <span className="bulk-receive-summary" aria-live="polite">
                 <strong>{filled.length}</strong> {filled.length === 1 ? "item" : "items"} ·{" "}
-                <strong>{formatQty(totals.packs, 4)}</strong> packs
+                <strong>{formatQty(totals.packs)}</strong> packs
                 {totals.cost > 0 ? (
                   <>
                     {" "}

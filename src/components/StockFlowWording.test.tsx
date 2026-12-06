@@ -9,6 +9,10 @@ import type { Property, Sku, StockLocation } from "../types";
 const getSkusMock = vi.fn();
 const listReplenishmentsMock = vi.fn();
 const unrevertedMock = vi.fn();
+const listByPropertyMock = vi.fn();
+const createTransferMock = vi.fn();
+const createReturnMock = vi.fn();
+const getReturnableMock = vi.fn();
 
 vi.mock("../services/stockLocationsApi", () => ({
   stockLocationsApi: { getAll: vi.fn(async () => []) },
@@ -23,15 +27,15 @@ vi.mock("../services/catalogueApi", () => ({
   },
 }));
 vi.mock("../services/propertySupplyItemsApi", () => ({
-  propertySupplyItemsApi: { listByProperty: vi.fn(async () => []), upsert: vi.fn() },
+  propertySupplyItemsApi: { listByProperty: (...a: unknown[]) => listByPropertyMock(...a), upsert: vi.fn() },
 }));
 vi.mock("../services/replenishmentApi", () => ({
   replenishmentApi: {
     create: vi.fn(),
-    createTransfer: vi.fn(),
-    createReturn: vi.fn(),
+    createTransfer: (...a: unknown[]) => createTransferMock(...a),
+    createReturn: (...a: unknown[]) => createReturnMock(...a),
     list: (...a: unknown[]) => listReplenishmentsMock(...a),
-    getReturnable: vi.fn(async () => ({ remaining: "500" })),
+    getReturnable: (...a: unknown[]) => getReturnableMock(...a),
     listUnreverted: (...a: unknown[]) => unrevertedMock(...a),
   },
 }));
@@ -62,6 +66,10 @@ const jugSku = {
 beforeEach(() => {
   vi.clearAllMocks();
   getSkusMock.mockResolvedValue([jugSku]);
+  listByPropertyMock.mockResolvedValue([]);
+  createTransferMock.mockResolvedValue({});
+  createReturnMock.mockResolvedValue({});
+  getReturnableMock.mockResolvedValue({ remaining: "500" });
   unrevertedMock.mockResolvedValue({ totalRemaining: "750" });
   listReplenishmentsMock.mockResolvedValue([
     {
@@ -111,8 +119,11 @@ describe("Replenish dialog wording", () => {
     expect(screen.getByRole("option", { name: /Jug cleaner · Method · 2,250 ml pack · 4,500 ml in stock/ })).toBeInTheDocument();
 
     await user.selectOptions(select, "s-jug");
-    await user.type(screen.getByLabelText("How many ml?"), "750");
-    expect(screen.getByText(/Uses 0\.3333 of a pack/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("How many?"), "750");
+    // The box says what it counts, so "750" can't be mistaken for litres, bottles or packs.
+    expect(screen.getByText("ml")).toBeInTheDocument();
+    expect(screen.getByText(/Counted in millilitres\. One pack is 2,250 ml in total\. That’s 0\.33 of a pack\./)).toBeInTheDocument();
+    expect(screen.getByText(/Uses 0\.33 of a pack/)).toBeInTheDocument();
     expect(screen.getByText(/Estimated charge to client/)).toBeInTheDocument();
     // Money has exactly one currency sign ("$2.40", not "$$2.40").
     expect(document.body.textContent).not.toMatch(/\$\$/);
@@ -158,7 +169,8 @@ describe("Transfer dialog wording", () => {
     );
     await user.selectOptions(screen.getByLabelText(/^Item/), "s-jug");
 
-    expect(screen.getByLabelText(/How many ml to move/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/How many to move/)).toBeInTheDocument();
+    expect(screen.getByText(/Counted in millilitres/)).toBeInTheDocument();
     expect(await screen.findByText(/Beach House has/)).toHaveTextContent("750 ml");
     expectNoJargon();
   });
@@ -180,7 +192,7 @@ describe("Transfer dialog wording", () => {
     );
     await user.selectOptions(screen.getByLabelText(/^Item/), "s-jug");
     await screen.findByText(/Beach House has/);
-    await user.type(screen.getByLabelText(/How many ml to move/), "900");
+    await user.type(screen.getByLabelText(/How many to move/), "900");
     await user.click(screen.getByRole("button", { name: "Confirm transfer" }));
     expect(await screen.findByText("Only 750 ml can be moved from Beach House.")).toBeInTheDocument();
   });
@@ -199,7 +211,8 @@ describe("Return dialog wording", () => {
     ).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/Which delivery/), "l1");
-    expect(await screen.findByLabelText(/How many ml are you returning/)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/How many are you returning/)).toBeInTheDocument();
+    expect(screen.getByText(/Counted in millilitres/)).toBeInTheDocument();
     expect(screen.getByText(/Originally sent 750 ml/)).toHaveTextContent(/500 ml can still be returned/);
     expectNoJargon();
   });
@@ -210,3 +223,147 @@ describe("Return dialog wording", () => {
     expect(await screen.findByText("Nothing to return yet")).toBeInTheDocument();
   });
 });
+
+describe("Replenish: usual items and counted items", () => {
+  const spongeSku = {
+    id: "s-sponge",
+    supplyItemId: "i-sponge",
+    name: "Sponges (pack of 24)",
+    brand: null,
+    packSize: "24",
+    unitRate: "0.5",
+    purchasePrice: "12",
+    supplyItem: { id: "i-sponge", name: "Sponges" },
+    stockOnHand: { quantity: "3", lastUnitRate: "0.5" },
+  } as unknown as Sku;
+
+  it("lists this property's usual items first, then everything else", async () => {
+    getSkusMock.mockResolvedValue([jugSku, spongeSku]);
+    listByPropertyMock.mockResolvedValue([{ supplyItemId: "i-sponge" }]);
+    render(
+      <ReplenishModal
+        properties={properties}
+        stockLocations={[location]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    const select = screen.getByLabelText("Item") as HTMLSelectElement;
+    await waitFor(() => expect(select.querySelectorAll("option").length).toBeGreaterThan(2));
+    const groups = [...select.querySelectorAll("optgroup")].map((g) => ({
+      label: g.getAttribute("label"),
+      options: [...g.querySelectorAll("option")].map((o) => o.textContent),
+    }));
+    expect(groups[0].label).toBe("Usual items for this property");
+    expect(groups[0].options[0]).toMatch(/Sponges/);
+    expect(groups[1].label).toBe("Other items");
+    expect(groups[1].options[0]).toMatch(/Jug cleaner/);
+  });
+
+  it("explains counted items: a 1 means one single item, and what a pack holds", async () => {
+    const user = userEvent.setup();
+    getSkusMock.mockResolvedValue([spongeSku]);
+    render(
+      <ReplenishModal
+        properties={properties}
+        stockLocations={[location]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    const select = screen.getByLabelText("Item");
+    await waitFor(() => expect(select.querySelectorAll("option").length).toBeGreaterThan(1));
+    expect(screen.getByText("Choose an item first.")).toBeInTheDocument();
+    await user.selectOptions(select, "s-sponge");
+    expect(screen.getByText("Counted as single items. Each pack holds 24.")).toBeInTheDocument();
+    expect(screen.getByText("items")).toBeInTheDocument();
+  });
+
+  it("no longer points at menus that don't exist ('Add new', 'property tab')", async () => {
+    const noClient = [{ ...properties[0], clientId: null }] as unknown as Property[];
+    render(
+      <ReplenishModal
+        properties={noClient}
+        stockLocations={[]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    expect(document.body.textContent).not.toMatch(/Add new|property tab/);
+    expect(screen.getByText(/Add one in its Settings/)).toBeInTheDocument();
+  });
+});
+
+describe("'All' buttons send the exact remainder", () => {
+  it("Move all fills the rounded number but sends the exact amount", async () => {
+    const user = userEvent.setup();
+    unrevertedMock.mockResolvedValue({ totalRemaining: "0.333333" });
+    render(
+      <TransferStockModal
+        properties={properties}
+        stockLocations={[location]}
+        initialFromPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    await user.selectOptions(screen.getByLabelText(/To property/), "p2");
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Item/).querySelectorAll("option").length).toBeGreaterThan(1)
+    );
+    await user.selectOptions(screen.getByLabelText(/^Item/), "s-jug");
+    await user.click(await screen.findByRole("button", { name: "Move all" }));
+    expect(screen.getByLabelText(/How many to move/)).toHaveValue(0.33);
+
+    await user.click(screen.getByRole("button", { name: "Confirm transfer" }));
+    await waitFor(() => expect(createTransferMock).toHaveBeenCalledOnce());
+    expect(createTransferMock.mock.calls[0][0].baseQty).toBeCloseTo(0.333333, 6);
+  });
+
+  it("typing a number after Move all uses what was typed", async () => {
+    const user = userEvent.setup();
+    unrevertedMock.mockResolvedValue({ totalRemaining: "750" });
+    render(
+      <TransferStockModal
+        properties={properties}
+        stockLocations={[location]}
+        initialFromPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    await user.selectOptions(screen.getByLabelText(/To property/), "p2");
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Item/).querySelectorAll("option").length).toBeGreaterThan(1)
+    );
+    await user.selectOptions(screen.getByLabelText(/^Item/), "s-jug");
+    await user.click(await screen.findByRole("button", { name: "Move all" }));
+    const box = screen.getByLabelText(/How many to move/);
+    await user.clear(box);
+    await user.type(box, "100");
+    await user.click(screen.getByRole("button", { name: "Confirm transfer" }));
+    await waitFor(() => expect(createTransferMock).toHaveBeenCalledOnce());
+    expect(createTransferMock.mock.calls[0][0].baseQty).toBe(100);
+  });
+
+  it("Return all sends the exact remainder even when the box shows a rounded value", async () => {
+    const user = userEvent.setup();
+    getReturnableMock.mockResolvedValue({ remaining: "0.333333" });
+    render(<ReturnStockModal propertyId="p1" onClose={vi.fn()} onSuccess={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Which delivery/).querySelectorAll("option").length).toBeGreaterThan(1)
+    );
+    await user.selectOptions(screen.getByLabelText(/Which delivery/), "l1");
+    await user.click(await screen.findByRole("button", { name: /Return all \(0\.33 ml\)/ }));
+    expect(screen.getByLabelText(/How many are you returning/)).toHaveValue(0.33);
+
+    await user.click(screen.getByRole("button", { name: "Confirm return" }));
+    await waitFor(() => expect(createReturnMock).toHaveBeenCalledOnce());
+    expect(createReturnMock.mock.calls[0][0].baseQty).toBeCloseTo(0.333333, 6);
+    expect(createReturnMock.mock.calls[0][0].reversesLineId).toBe("l1");
+  });
+});
+

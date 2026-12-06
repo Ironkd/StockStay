@@ -1,5 +1,6 @@
 import React from "react";
 import { isMeasured, packSizeShort, packTotal, packSizeLabel } from "../../utils/units";
+import { formatQty } from "../../utils/format";
 
 type Props = {
   unitCode?: string;
@@ -91,7 +92,7 @@ export const PackContentsField: React.FC<Props> = ({
       </div>
       <span className="bulk-cell-note" aria-live="polite">
         {total != null
-          ? `${n.toLocaleString(undefined, { maximumFractionDigits: 4 })} × ${Number(each).toLocaleString(undefined, { maximumFractionDigits: 4 })} ${unitCode} = ${total.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${unitCode} per pack`
+          ? `${formatQty(n)} × ${formatQty(Number(each))} ${unitCode} = ${formatQty(total)} ${unitCode} per pack`
           : `e.g. 3 bottles of 750 ${unitCode}: enter 3 × 750`}
       </span>
     </div>

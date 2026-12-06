@@ -7,7 +7,8 @@ import { effectiveMarkup, estimateBillBack, formatMoney } from "../utils/billBac
 import { StockFlowModal } from "./StockFlowModal";
 import { Button, FormField } from "./ui";
 import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
-import { formatQty } from "../utils/format";
+import { formatQty, toInputString } from "../utils/format";
+import { QuantityField } from "./stock/QuantityField";
 import { packLabel, unitWord } from "../utils/units";
 
 type Props = {
@@ -34,12 +35,18 @@ export const TransferStockModal: React.FC<Props> = ({
   const [stockLocationId, setStockLocationId] = useState("");
   const [skuId, setSkuId] = useState("");
   const [baseQty, setBaseQty] = useState("");
+  /** "Move all" was used: send the exact remainder, not the rounded number shown in the box. */
+  const [moveAll, setMoveAll] = useState(false);
   const [locations, setLocations] = useState<StockLocation[]>(stockLocationsProp || []);
   const [skus, setSkus] = useState<Sku[]>([]);
   const [availableBase, setAvailableBase] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const { unitCodeOf } = useSupplyItemUnits();
+
+  useEffect(() => {
+    setMoveAll(false);
+  }, [skuId, fromPropertyId]);
 
   useEffect(() => {
     setFromPropertyId(initialFromPropertyId);
@@ -132,7 +139,7 @@ export const TransferStockModal: React.FC<Props> = ({
     };
   }, [fromPropertyId, selectedSku?.supplyItemId]);
 
-  const qty = Number(baseQty) || 0;
+  const qty = moveAll && availableBase != null ? availableBase : Number(baseQty) || 0;
   const unitRate = selectedSku ? Number(selectedSku.unitRate) || 0 : 0;
   const creditEst = estimateBillBack(qty, unitRate, fromMarkup.pct, { credit: true });
   const chargeEst = estimateBillBack(qty, unitRate, toMarkup.pct);
@@ -267,18 +274,18 @@ export const TransferStockModal: React.FC<Props> = ({
               </select>
             )}
           </FormField>
-          <FormField
-            label={selectedSku ? `How many ${unitWord(unitCodeOf(selectedSku.supplyItemId), 2)} to move?` : "How many to move?"}
-            required
-          >
+          <FormField label="How many to move?" required>
             {(inputProps) => (
-              <input
-                {...inputProps}
-                type="number"
-                min="0"
-                step="any"
+              <QuantityField
+                id={inputProps.id}
+                aria-describedby={inputProps["aria-describedby"]}
                 value={baseQty}
-                onChange={(e) => setBaseQty(e.target.value)}
+                onChange={(v) => {
+                  setBaseQty(v);
+                  setMoveAll(false);
+                }}
+                unitCode={selectedSku ? unitCodeOf(selectedSku.supplyItemId) ?? "ea" : undefined}
+                packSize={selectedSku ? Number(selectedSku.packSize) : undefined}
                 required
                 disabled={loading}
               />
@@ -292,7 +299,21 @@ export const TransferStockModal: React.FC<Props> = ({
             <strong>
               {formatQty(availableBase, 2)} {unitWord(unitCodeOf(selectedSku.supplyItemId), availableBase)}
             </strong>
-            {selectedSku.supplyItem ? ` of ${selectedSku.supplyItem.name}` : ""} that can be moved.
+            {selectedSku.supplyItem ? ` of ${selectedSku.supplyItem.name}` : ""} that can be moved.{" "}
+            {availableBase > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={loading}
+                onClick={() => {
+                  setBaseQty(toInputString(availableBase));
+                  setMoveAll(true);
+                }}
+              >
+                Move all
+              </Button>
+            ) : null}
           </p>
         ) : null}
 

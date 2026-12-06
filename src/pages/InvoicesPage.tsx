@@ -22,7 +22,7 @@ import {
 import { replenishmentApi } from "../services/replenishmentApi";
 import { teamApi } from "../services/teamApi";
 import { Invoice, InvoiceItem, UnbilledLine } from "../types";
-import { formatCurrency } from "../utils/format";
+import { formatCurrency, formatQty } from "../utils/format";
 
 const PAGE_SIZE = 20;
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -842,7 +842,7 @@ export const InvoicesPage: React.FC = () => {
                     {formData.items.map((item) => (
                       <tr key={item.id}>
                         <td>{item.name}</td>
-                        <td>{item.quantity}</td>
+                        <td>{formatQty(item.quantity)}</td>
                         <td>{formatCurrency(item.unitPrice)}</td>
                         <td>{formatCurrency(item.total)}</td>
                         <td>
@@ -966,7 +966,7 @@ export const InvoicesPage: React.FC = () => {
                     {(sendPreviewInvoice.items || []).map((item) => (
                       <tr key={item.id}>
                         <td>{item.name}</td>
-                        <td>{item.quantity}</td>
+                        <td>{formatQty(item.quantity)}</td>
                         <td>{formatCurrency(item.unitPrice)}</td>
                         <td>{formatCurrency(item.total)}</td>
                       </tr>
@@ -1156,7 +1156,7 @@ export const InvoicesPage: React.FC = () => {
                         <td>{line.property?.client?.name || "—"}</td>
                         <td>{line.property?.name || "—"}</td>
                         <td>{line.supplyItem?.name || line.sku?.name || "—"}</td>
-                        <td>{Number(line.baseQtyDeployed).toFixed(2)}</td>
+                        <td>{formatQty(line.baseQtyDeployed)}</td>
                         <td className={line.isCredit ? "invoice-amount-negative" : undefined}>
                           {formatCurrency(Number(line.billBackAmount))}
                         </td>
@@ -1263,7 +1263,7 @@ export const InvoicesPage: React.FC = () => {
                                   </td>
                                   <td>{formatCalendarDate(invoice.date)}</td>
                                   <td>{item.name}</td>
-                                  <td>{item.quantity}</td>
+                                  <td>{formatQty(item.quantity)}</td>
                                   <td>{formatCurrency(item.unitPrice)}</td>
                                   <td>{formatCurrency(item.total)}</td>
                                 </tr>

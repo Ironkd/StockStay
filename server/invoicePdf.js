@@ -3,6 +3,7 @@
  */
 
 import PDFDocument from "pdfkit";
+import { trimQty, unitRateStr } from "./decimalUtil.js";
 
 const DEFAULT_INVOICE_CURRENCY =
   process.env.DEFAULT_INVOICE_CURRENCY || process.env.DEFAULT_CURRENCY || "USD";
@@ -102,6 +103,23 @@ function formatMoney(value, currencyCode) {
     }).format(amount);
   } catch {
     return `${currencyCode} ${amount.toFixed(2)}`;
+  }
+}
+
+/** Unit price: 2 dp normally, up to 4 dp under 1 so tiny per-unit rates stay visible. */
+function formatRate(value, currencyCode) {
+  const amount = safeNumber(value, 0);
+  if (amount === 0 || Math.abs(amount) >= 1) return formatMoney(amount, currencyCode);
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: currencyCode,
+      currencyDisplay: "code",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4,
+    }).format(amount);
+  } catch {
+    return `${currencyCode} ${unitRateStr(amount)}`;
   }
 }
 
@@ -223,8 +241,8 @@ export function buildInvoicePdf(invoice, brandingSource = null) {
       const rowTop = doc.y;
 
       doc.text(label, colX[0] + 4, rowTop, { width: 220 });
-      doc.text(String(item.quantity), colX[1], rowTop, { width: 50, align: "right" });
-      doc.text(formatMoney(item.unitPrice, currencyCode), colX[2], rowTop, {
+      doc.text(trimQty(item.quantity), colX[1], rowTop, { width: 50, align: "right" });
+      doc.text(formatRate(item.unitPrice, currencyCode), colX[2], rowTop, {
         width: 50,
         align: "right",
       });

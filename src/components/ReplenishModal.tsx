@@ -7,6 +7,7 @@ import { propertySupplyItemsApi } from "../services/propertySupplyItemsApi";
 import { effectiveMarkup, estimateBillBack, formatMoney } from "../utils/billBack";
 import { StockFlowModal } from "./StockFlowModal";
 import { Button, FormField, Icon } from "./ui";
+import { QuantityField } from "./stock/QuantityField";
 import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
 import { formatQty } from "../utils/format";
 import { packLabel, unitWord } from "../utils/units";
@@ -36,7 +37,7 @@ const newLine = (): LineDraft => ({
 
 function packQtyPreview(baseQty: number, packSize: number): string {
   if (!(packSize > 0) || !(baseQty > 0)) return "—";
-  return (baseQty / packSize).toFixed(4).replace(/\.?0+$/, "") || "0";
+  return formatQty(baseQty / packSize);
 }
 
 export const ReplenishModal: React.FC<Props> = ({
@@ -134,15 +135,36 @@ export const ReplenishModal: React.FC<Props> = ({
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   };
 
+  const skuOptionLabel = (s: Sku) => {
+    const code = unitCodeOf(s.supplyItemId);
+    const inStock = s.stockOnHand ? Number(s.stockOnHand.quantity) * Number(s.packSize) : null;
+    return `${s.supplyItem?.name ?? s.name} · ${packLabel(s, code)}${
+      inStock != null ? ` · ${formatQty(inStock)} ${unitWord(code, inStock)} in stock` : ""
+    }`;
+  };
+
+  const offeredSkus = useMemo(
+    () => skus.filter((s) => !initialSupplyItemId || s.supplyItemId === initialSupplyItemId),
+    [skus, initialSupplyItemId]
+  );
+  const usualSkus = useMemo(
+    () => offeredSkus.filter((s) => stockedSupplyItemIds.has(s.supplyItemId)),
+    [offeredSkus, stockedSupplyItemIds]
+  );
+  const otherSkus = useMemo(
+    () => offeredSkus.filter((s) => !stockedSupplyItemIds.has(s.supplyItemId)),
+    [offeredSkus, stockedSupplyItemIds]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (!propertyId || !stockLocationId) {
-      setError("Select a property and linked stock location. Use Add new → Link if needed.");
+      setError("Choose a stock location to send from. If none is listed, link one in this property’s Settings.");
       return;
     }
     if (!selectedProperty?.clientId) {
-      setError("Property needs a billing client. Use Add new → Property (or Edit on the property tab).");
+      setError("This property needs a billing client before you can send stock. Add one in its Settings.");
       return;
     }
     const payloadLines = lines
@@ -251,13 +273,13 @@ export const ReplenishModal: React.FC<Props> = ({
 
         {selectedProperty && !selectedProperty.clientId && (
           <p className="form-banner stock-form-warning">
-            Assign a billing client via Add new → Property before replenishing.
+            This property has no billing client. Add one in its Settings (Details) before sending stock.
           </p>
         )}
 
         {selectedProperty && linkedLocations.length === 0 && (
           <p className="form-banner stock-form-warning">
-            Link a stock location via Add new → Link location ↔ property.
+            No stock location is linked to this property yet. Link one in its Settings (Linked stock locations) so you can send stock from it.
           </p>
         )}
 
@@ -292,34 +314,36 @@ export const ReplenishModal: React.FC<Props> = ({
                       disabled={!stockLocationId}
                     >
                       <option value="">Choose an item…</option>
-                      {skus
-                        .filter((s) => !initialSupplyItemId || s.supplyItemId === initialSupplyItemId)
-                        .map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.supplyItem?.name ?? s.name} · {packLabel(s, unitCodeOf(s.supplyItemId))}
-                            {s.stockOnHand
-                              ? ` · ${formatQty(
-                                  Number(s.stockOnHand.quantity) * Number(s.packSize),
-                                  2
-                                )} ${unitWord(unitCodeOf(s.supplyItemId), Number(s.stockOnHand.quantity) * Number(s.packSize))} in stock`
-                              : ""}
-                          </option>
-                        ))}
+                      {usualSkus.length > 0 ? (
+                        <optgroup label="Usual items for this property">
+                          {usualSkus.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {skuOptionLabel(s)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
+                      {otherSkus.length > 0 ? (
+                        <optgroup label={usualSkus.length > 0 ? "Other items" : "Items in stock here"}>
+                          {otherSkus.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {skuOptionLabel(s)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : null}
                     </select>
                   )}
                 </FormField>
-                <FormField
-                  label={sku ? `How many ${unitWord(unitCodeOf(sku.supplyItemId), 2)}?` : "How many?"}
-                  className="stock-flow-line-qty"
-                >
+                <FormField label="How many?" className="stock-flow-line-qty">
                   {(inputProps) => (
-                    <input
-                      {...inputProps}
-                      type="number"
-                      min="0"
-                      step="any"
+                    <QuantityField
+                      id={inputProps.id}
+                      aria-describedby={inputProps["aria-describedby"]}
                       value={line.baseQty}
-                      onChange={(e) => updateLine(line.id, { baseQty: e.target.value })}
+                      onChange={(v) => updateLine(line.id, { baseQty: v })}
+                      unitCode={sku ? unitCodeOf(sku.supplyItemId) ?? "ea" : undefined}
+                      packSize={sku ? packSize : undefined}
                     />
                   )}
                 </FormField>

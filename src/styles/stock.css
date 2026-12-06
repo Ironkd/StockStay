@@ -524,3 +524,33 @@
 .pack-contents-inputs span {
   color: var(--color-text-muted);
 }
+
+/* Quantity field: unit inside the box + helper line */
+.quantity-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quantity-input {
+  position: relative;
+}
+
+.quantity-input input {
+  padding-right: 64px;
+}
+
+.quantity-unit {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.quantity-help {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}

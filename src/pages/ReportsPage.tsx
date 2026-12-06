@@ -13,7 +13,7 @@ import type {
 } from "../types";
 import { Button, EmptyState, SectionHeader } from "../components/ui";
 import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
-import { formatQty } from "../utils/format";
+import { formatQty, toInputString } from "../utils/format";
 import { unitWord } from "../utils/units";
 
 const formatDate = (iso: string) =>
@@ -359,9 +359,9 @@ export const ReportsPage: React.FC = () => {
                       r.locationName,
                       r.supplyItemName,
                       r.category || "—",
-                      r.onHandBase.toFixed(2),
+                      toInputString(r.onHandBase),
                       unitWord(unitCodeOf(r.supplyItemId), 2),
-                      r.reorderPoint.toFixed(2),
+                      toInputString(r.reorderPoint),
                       r.status,
                     ]),
                   ];
@@ -492,7 +492,7 @@ export const ReportsPage: React.FC = () => {
                       transactionTypeLabel[t.transactionType] ?? t.transactionType,
                       t.entityType,
                       describeEntity(t),
-                      t.quantityDelta,
+                      toInputString(t.quantityDelta),
                       t.referenceType
                         ? `${t.referenceType}:${t.referenceId ?? ""}`
                         : t.reason ?? "—",
@@ -576,7 +576,7 @@ export const ReportsPage: React.FC = () => {
                         }
                       >
                         {Number(t.quantityDelta) >= 0 ? "+" : ""}
-                        {t.quantityDelta}
+                        {formatQty(t.quantityDelta)}
                       </span>
                     </td>
                     <td>{t.referenceType ? `${t.referenceType}` : t.reason ?? "—"}</td>

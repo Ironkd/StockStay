@@ -45,4 +45,39 @@ export function computeUnitRate(purchasePrice, packSize) {
   return price.div(pack).toDecimalPlaces(QTY_DP, Decimal.ROUND_HALF_UP);
 }
 
+/**
+ * Display helpers for text people read (emails, PDFs, CSV exports, error messages).
+ * Storage stays 6 dp for quantities / 4 dp for money; these only trim what is shown.
+ */
+
+/** Quantity: whole when whole, otherwise at most 2 dp ("2", "2.5", "0.33"). Tiny amounts read "<0.01". */
+export function trimQty(value, dp = 2) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "0";
+  const smallest = 0.5 * Math.pow(10, -dp);
+  if (n !== 0 && Math.abs(n) < smallest) return `${n < 0 ? ">-" : "<"}${Math.pow(10, -dp).toFixed(dp)}`;
+  return String(Number(n.toFixed(dp)));
+}
+
+/** Money amount to exactly 2 dp ("12.35"). */
+export function money2(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+}
+
+/**
+ * Price per unit: 2 dp normally, but up to 4 dp when under 1 (never rounds $0.004 to $0.00).
+ * Returns a plain number string without the currency symbol, e.g. "0.004", "0.5", "2.40".
+ */
+export function unitRateStr(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "0.00";
+  if (n !== 0 && Math.abs(n) < 1) {
+    const trimmed = n.toFixed(4).replace(/0+$/, "");
+    const [whole, frac = ""] = trimmed.split(".");
+    return `${whole}.${frac.padEnd(2, "0")}`;
+  }
+  return n.toFixed(2);
+}
+
 export { Decimal };
