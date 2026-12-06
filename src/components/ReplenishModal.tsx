@@ -57,6 +57,8 @@ export const ReplenishModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [stockedSupplyItemIds, setStockedSupplyItemIds] = useState<Set<string>>(new Set());
+  /** Names of this property's usual items, to explain the ones that aren't in stock at the chosen location. */
+  const [usualNames, setUsualNames] = useState<Map<string, string>>(new Map());
   const { unitCodeOf } = useSupplyItemUnits();
 
   useEffect(() => {
@@ -114,12 +116,19 @@ export const ReplenishModal: React.FC<Props> = ({
   useEffect(() => {
     if (!propertyId) {
       setStockedSupplyItemIds(new Set());
+      setUsualNames(new Map());
       return;
     }
     propertySupplyItemsApi
       .listByProperty(propertyId)
-      .then((rows) => setStockedSupplyItemIds(new Set(rows.map((r) => r.supplyItemId))))
-      .catch(() => setStockedSupplyItemIds(new Set()));
+      .then((rows) => {
+        setStockedSupplyItemIds(new Set(rows.map((r) => r.supplyItemId)));
+        setUsualNames(new Map(rows.map((r) => [r.supplyItemId, r.supplyItem?.name ?? "Item"])));
+      })
+      .catch(() => {
+        setStockedSupplyItemIds(new Set());
+        setUsualNames(new Map());
+      });
   }, [propertyId]);
 
   const estimatedTotal = useMemo(() => {
@@ -147,6 +156,16 @@ export const ReplenishModal: React.FC<Props> = ({
     () => skus.filter((s) => !initialSupplyItemId || s.supplyItemId === initialSupplyItemId),
     [skus, initialSupplyItemId]
   );
+  /** Usual items with nothing in stock at the chosen location (so they can't be offered). */
+  const usualOutOfStock = useMemo(() => {
+    if (!stockLocationId) return [];
+    const available = new Set(skus.map((s) => s.supplyItemId));
+    return [...usualNames.entries()]
+      .filter(([supplyItemId]) => !available.has(supplyItemId))
+      .map(([, name]) => name)
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [stockLocationId, skus, usualNames]);
+
   const usualSkus = useMemo(
     () => offeredSkus.filter((s) => stockedSupplyItemIds.has(s.supplyItemId)),
     [offeredSkus, stockedSupplyItemIds]
@@ -282,6 +301,13 @@ export const ReplenishModal: React.FC<Props> = ({
             No stock location is linked to this property yet. Link one in its Settings (Linked stock locations) so you can send stock from it.
           </p>
         )}
+
+        {usualOutOfStock.length > 0 ? (
+          <p className="stock-form-note" data-testid="usual-out-of-stock">
+            Not in stock at {locations.find((l) => l.id === stockLocationId)?.name ?? "this location"} right now, so
+            not listed: {usualOutOfStock.join(", ")}.
+          </p>
+        ) : null}
 
         <div className="stock-flow-section">
           <div className="stock-flow-section-header">

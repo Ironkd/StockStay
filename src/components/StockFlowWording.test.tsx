@@ -261,6 +261,43 @@ describe("Replenish: usual items and counted items", () => {
     expect(groups[1].options[0]).toMatch(/Jug cleaner/);
   });
 
+  it("says which usual items aren't listed because there's no stock of them here", async () => {
+    getSkusMock.mockResolvedValue([jugSku]);
+    listByPropertyMock.mockResolvedValue([
+      { supplyItemId: "i-cleaner", supplyItem: { name: "Jug cleaner" } },
+      { supplyItemId: "i-bars", supplyItem: { name: "Bar soap" } },
+      { supplyItemId: "i-wash", supplyItem: { name: "Body wash" } },
+    ]);
+    render(
+      <ReplenishModal
+        properties={properties}
+        stockLocations={[location]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    const note = await screen.findByTestId("usual-out-of-stock");
+    expect(note).toHaveTextContent("Not in stock at Central supply right now, so not listed: Bar soap, Body wash.");
+    expect(note.textContent).not.toMatch(/Jug cleaner/); // that one is in stock and offered
+  });
+
+  it("doesn't mention missing usual items when all of them are available", async () => {
+    getSkusMock.mockResolvedValue([jugSku]);
+    listByPropertyMock.mockResolvedValue([{ supplyItemId: "i-cleaner", supplyItem: { name: "Jug cleaner" } }]);
+    render(
+      <ReplenishModal
+        properties={properties}
+        stockLocations={[location]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(screen.getByLabelText("Item").querySelectorAll("option").length).toBeGreaterThan(1));
+    expect(screen.queryByTestId("usual-out-of-stock")).not.toBeInTheDocument();
+  });
+
   it("explains counted items: a 1 means one single item, and what a pack holds", async () => {
     const user = userEvent.setup();
     getSkusMock.mockResolvedValue([spongeSku]);
