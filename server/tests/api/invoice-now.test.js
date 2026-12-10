@@ -58,7 +58,7 @@ const readyGroups = async (token) =>
   (await request(app).get("/api/billing/ready-to-invoice").set(authHeader(token))).body.groups;
 
 describe("Invoice now: numbering", () => {
-  it("suggests the next number and never reuses one that was deleted", async () => {
+  it("suggests the next number and doesn't refill a gap left by a deleted invoice", async () => {
     const scenario = await createStockScenario();
     const first = await request(app).get("/api/invoices/next-number").set(as(scenario));
     expect(first.status).toBe(200);

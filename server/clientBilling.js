@@ -189,8 +189,9 @@ function invoiceSequenceFromNumber(invoiceNumber) {
 }
 
 /**
- * INV-{year}-{0001…}: one above the highest number already used this year, so deleting an
- * invoice never reuses a number and the count starts again each January.
+ * INV-{year}-{0001…}: one above the highest number already used this year, so a gap left by a
+ * deleted invoice is never refilled (a deleted latest draft's number is simply free again, and
+ * sent invoices are voided, not deleted, so their numbers stay taken). Restarts each January.
  * Hand-typed numbers in other formats are ignored.
  */
 async function nextInvoiceNumber(teamId, tx = prisma, { minSequence = 1 } = {}) {

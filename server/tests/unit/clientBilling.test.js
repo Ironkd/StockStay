@@ -150,7 +150,7 @@ describe("clientBilling invoice numbering by year", () => {
     expect(first).toBe(`INV-${year}-0001`);
   });
 
-  it("goes one above the highest used number, so a deleted invoice's number is never reused", async () => {
+  it("goes one above the highest used number, so a gap left by a deleted invoice is never refilled", async () => {
     let next = null;
     // 0001 and 0003 exist; 0002 was deleted. The next number must be 0004, not 0002.
     await createInvoiceWithRetry("t", async (n) => (next = n), {

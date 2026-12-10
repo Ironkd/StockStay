@@ -76,7 +76,7 @@ Frontend: `npm test -- --run` from repo root.
 | E6-8 | covered | `e6-billing.test.js`, `invoice-now.test.js` (charge claimed once, concurrent requests) |
 | E6-9 | covered | `e6-billing.test.js` |
 | E6-10 | covered | `e6-billing.test.js` |
-| E6-11 | covered | `invoice-now.test.js` (next number, never reused, blank assigned, duplicate 409); `unit/clientBilling.test.js` (per-year max numbering); `InvoiceModal.test.tsx` (prefilled, sent only if edited, duplicate message) |
+| E6-11 | covered | `invoice-now.test.js` (next number, gaps not refilled, blank assigned, duplicate 409); `unit/clientBilling.test.js` (per-year max numbering); `InvoiceModal.test.tsx` (prefilled, sent only if edited, duplicate message) |
 | E6-12 | covered | `invoice-now.test.js` (client tax validation, default and override); `unit/taxHeading.test.js` (PDF, tax name); `ClientsTax.test.tsx`; `InvoiceModal.test.tsx`; `EditInvoiceModal.test.tsx` |
 | E6-13 | covered | `invoice-now.test.js` (list sorted by client, summaries, status filter, paging); `ReadyToInvoice.test.tsx`; `InvoiceList.test.tsx`; `InvoicesPage.test.tsx` |
 | E6-14 | covered | `invoice-now.test.js` (typed lines, untick leaves charges); `InvoiceModal.test.tsx` |
