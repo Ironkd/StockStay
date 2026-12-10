@@ -18,15 +18,15 @@ vi.mock("../services/teamApi", () => ({
 }));
 
 describe("OverLimitBanner wording", () => {
-  it("talks about items and pack types, not SKUs", async () => {
+  it("talks about item types and brands & sizes, not SKUs", async () => {
     render(
       <MemoryRouter>
         <OverLimitBanner />
       </MemoryRouter>
     );
     const banner = await screen.findByRole("status");
-    expect(banner).toHaveTextContent("items (12/10)");
-    expect(banner).toHaveTextContent("pack types (16/15)");
-    expect(banner.textContent).not.toMatch(/SKU|supply items/);
+    expect(banner).toHaveTextContent("item types (12/10)");
+    expect(banner).toHaveTextContent("brands & sizes (16/15)");
+    expect(banner.textContent).not.toMatch(/SKU|supply items|pack types/);
   });
 });

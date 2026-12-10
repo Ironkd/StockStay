@@ -191,7 +191,7 @@ app.post("/api/contact", contactRateLimiter, async (req, res) => {
     res.json({ message: "Message sent." });
   } catch (error) {
     console.error("Error sending contact message:", error);
-    res.status(500).json({ message: "Failed to send message." });
+    res.status(500).json({ message: "We couldn't send your message. Please try again." });
   }
 });
 
@@ -230,7 +230,7 @@ app.use((err, _req, res, _next) => {
   console.error("[API]", err?.stack || err?.message || err);
   const status = Number(err?.status || err?.statusCode) || 500;
   res.status(status).json({
-    message: status >= 500 ? "Internal server error" : err?.message || "Request failed",
+    message: status >= 500 ? "Something went wrong. Please try again." : err?.message || "Request failed",
   });
 });
 

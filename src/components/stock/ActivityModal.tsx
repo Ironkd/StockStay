@@ -112,8 +112,12 @@ export const ActivityModal: React.FC<Props> = ({
             {error}
           </p>
         ) : visible.length === 0 ? (
-          <EmptyState title="No activity yet" body="Receipts and adjustments will show up here." />
+          <EmptyState title="No activity yet" body="Stock you receive or correct will show up here." />
         ) : (
+          <>
+          <p className="stock-form-note">
+            A pack is how an item is purchased: a brand and a size, for example “Kirkland · pack of 40”.
+          </p>
           <div className="table-wrapper">
             <table className="inventory-table">
               <thead>
@@ -159,6 +163,7 @@ export const ActivityModal: React.FC<Props> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </Modal>

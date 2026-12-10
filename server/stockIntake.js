@@ -88,7 +88,7 @@ export async function receiveStockBatch({
         where: { id: stockLocationId, teamId, archivedAt: null },
       });
       if (!location) {
-        throw new LedgerValidationError("Stock location not found for team");
+        throw new LedgerValidationError("We couldn't find that location.");
       }
 
       const errors = [];

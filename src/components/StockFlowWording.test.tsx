@@ -91,13 +91,24 @@ beforeEach(() => {
   ]);
 });
 
-const JARGON = [/\bSKU\b/, /base qty/i, /base units?\b/i, /unreverted/i];
+// Retired terms: the app now says "send stock", "storage location", "in stock", "low-stock alert", "not yet invoiced".
+const JARGON = [
+  /\bSKU\b/,
+  /base qty/i,
+  /base units?\b/i,
+  /unreverted/i,
+  /replenish/i,
+  /unbilled/i,
+  /stock location/i,
+  /on hand/i,
+  /reorder/i,
+];
 function expectNoJargon() {
   const text = document.body.textContent ?? "";
   for (const word of JARGON) expect(text).not.toMatch(word);
 }
 
-describe("Replenish dialog wording", () => {
+describe("Send stock dialog wording", () => {
   it("speaks in items and units, not SKUs and base quantities", async () => {
     const user = userEvent.setup();
     render(
@@ -144,8 +155,24 @@ describe("Replenish dialog wording", () => {
       />
     );
     await waitFor(() => expect(getSkusMock).toHaveBeenCalled());
-    await user.click(screen.getByRole("button", { name: "Confirm replenish" }));
+    await user.click(screen.getByRole("button", { name: "Send stock" }));
     expect(await screen.findByText("Choose at least one item and enter how many to send.")).toBeInTheDocument();
+  });
+
+  it("uses everyday words for the title, the location and the markup", async () => {
+    render(
+      <ReplenishModal
+        properties={properties}
+        stockLocations={[location]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Send stock to a property")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Send from/)).toBeInTheDocument();
+    expect(screen.getByText(/Markup is the percentage added to what you paid/)).toBeInTheDocument();
+    expectNoJargon();
   });
 });
 
@@ -162,7 +189,7 @@ describe("Transfer dialog wording", () => {
       />
     );
     await user.selectOptions(screen.getByLabelText(/To property/), "p2");
-    expect(screen.getByLabelText(/Via stock location/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Moving through/)).toBeInTheDocument();
     await waitFor(() => expect(getSkusMock).toHaveBeenCalled());
     await waitFor(() =>
       expect(screen.getByLabelText(/^Item/).querySelectorAll("option").length).toBeGreaterThan(1)

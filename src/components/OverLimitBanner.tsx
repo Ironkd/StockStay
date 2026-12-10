@@ -6,9 +6,9 @@ import type { TeamLimits } from "../types";
 const RESOURCE_LABELS: Record<string, string> = {
   properties: "properties",
   users: "users",
-  stockLocations: "stock locations",
-  supplyItems: "items",
-  skus: "pack types",
+  stockLocations: "storage locations",
+  supplyItems: "item types",
+  skus: "brands & sizes",
   inventoryItems: "items in stock",
 };
 

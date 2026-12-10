@@ -179,7 +179,7 @@ export const ReplenishModal: React.FC<Props> = ({
     e.preventDefault();
     setError("");
     if (!propertyId || !stockLocationId) {
-      setError("Choose a stock location to send from. If none is listed, link one in this property’s Settings.");
+      setError("Choose where to send from. If none is listed, connect one in this property’s Settings.");
       return;
     }
     if (!selectedProperty?.clientId) {
@@ -216,7 +216,7 @@ export const ReplenishModal: React.FC<Props> = ({
       onSuccess();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Replenishment failed.");
+      setError(err instanceof Error ? err.message : "Couldn’t send the stock. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -224,7 +224,7 @@ export const ReplenishModal: React.FC<Props> = ({
 
   return (
     <StockFlowModal
-      title="Replenish property"
+      title="Send stock to a property"
       error={error}
       loading={loading}
       maxWidth={640}
@@ -257,7 +257,11 @@ export const ReplenishModal: React.FC<Props> = ({
               )}
             </FormField>
           )}
-          <FormField label="Stock location" required>
+          <FormField
+            label="Send from"
+            required
+            help="The storage location the stock comes from."
+          >
             {(inputProps) => (
               <select
                 {...inputProps}
@@ -270,7 +274,7 @@ export const ReplenishModal: React.FC<Props> = ({
                   {!propertyId
                     ? "Select a property first"
                     : linkedLocations.length === 0
-                      ? "No linked locations"
+                      ? "No locations connected"
                       : "Select location…"}
                 </option>
                 {linkedLocations.map((loc) => (
@@ -287,6 +291,8 @@ export const ReplenishModal: React.FC<Props> = ({
           <p className="stock-form-note">
             Markup: {markupInfo.label}
             {billingClient ? ` · Client ${billingClient.name}` : ""}
+            <br />
+            Markup is the percentage added to what you paid when billing the client.
           </p>
         )}
 
@@ -298,7 +304,7 @@ export const ReplenishModal: React.FC<Props> = ({
 
         {selectedProperty && linkedLocations.length === 0 && (
           <p className="form-banner stock-form-warning">
-            No stock location is linked to this property yet. Link one in its Settings (Linked stock locations) so you can send stock from it.
+            No storage location is connected to this property yet. Connect one in its Settings (Where this property’s supplies come from) so you can send stock from it.
           </p>
         )}
 
@@ -398,7 +404,7 @@ export const ReplenishModal: React.FC<Props> = ({
                         No price yet. Receive stock with a price before billing this item.
                       </span>
                     ) : (
-                      <>Est. charge {formatMoney(lineBill)}</>
+                      <>Est. charge {formatMoney(lineBill)} (your cost plus markup)</>
                     )}
                   </div>
                 )}
@@ -416,7 +422,7 @@ export const ReplenishModal: React.FC<Props> = ({
             Cancel
           </Button>
           <Button type="submit" disabled={loading}>
-            {loading ? "Replenishing…" : "Confirm replenish"}
+            {loading ? "Sending…" : "Send stock"}
           </Button>
         </div>
       </form>

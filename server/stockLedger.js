@@ -31,16 +31,28 @@ export class LedgerValidationError extends Error {
   }
 }
 
+// Plain-language names for the fields that can fail number parsing (shown to users).
+const FIELD_LABELS = {
+  quantity: "Quantity",
+  baseQty: "Quantity",
+  packSize: "Pack size",
+  purchasePrice: "Price",
+  unitPrice: "Price",
+  fromDate: "Start date",
+  toDate: "End date",
+};
+
 function toDecimal(value, fieldName = "quantity") {
+  const label = FIELD_LABELS[fieldName] || "That value";
   try {
     const d = value instanceof Decimal ? value : new Decimal(value);
     if (!d.isFinite()) {
-      throw new LedgerValidationError(`${fieldName} must be a finite number`);
+      throw new LedgerValidationError(`${label} must be a number.`);
     }
     return d;
   } catch (err) {
     if (err instanceof LedgerValidationError) throw err;
-    throw new LedgerValidationError(`${fieldName} must be a number`);
+    throw new LedgerValidationError(`${label} must be a number.`);
   }
 }
 
@@ -60,10 +72,10 @@ export function computePackQtyFromBase(baseQty, packSize) {
   const base = quantizeQty(baseQty);
   const pack = toDecimal(packSize, "packSize");
   if (pack.lte(0)) {
-    throw new LedgerValidationError("packSize must be greater than zero");
+    throw new LedgerValidationError("Enter how many are in each pack.");
   }
   if (base.lt(0)) {
-    throw new LedgerValidationError("baseQty cannot be negative");
+    throw new LedgerValidationError("Quantity can't be negative.");
   }
   if (base.isZero()) {
     return new Decimal(0);
@@ -71,7 +83,7 @@ export function computePackQtyFromBase(baseQty, packSize) {
   const packQty = base.div(pack).toDecimalPlaces(QTY_DP, Decimal.ROUND_HALF_UP);
   if (packQty.isZero()) {
     throw new LedgerValidationError(
-      "baseQty is too small to represent as a pack quantity at 6 decimal places"
+      "That quantity is too small to move. Please try a larger amount."
     );
   }
   return packQty;
@@ -95,7 +107,7 @@ async function applyEntriesInTx(tx, entries, { postingId, userId, referenceType,
   for (const entry of entries) {
     if (entry.entityType === "property_stock") {
       throw new LedgerValidationError(
-        "New property_stock ledger posts are not allowed; property balances are billing-only"
+        "Something went wrong. Please try again."
       );
     }
   }
@@ -106,7 +118,7 @@ async function applyEntriesInTx(tx, entries, { postingId, userId, referenceType,
 
   for (const id of sohIds) {
     const row = await lockStockOnHand(tx, id);
-    if (!row) throw new LedgerValidationError(`StockOnHand not found: ${id}`);
+    if (!row) throw new LedgerValidationError("We couldn't find that stock record.");
   }
 
   const ordered = [...entries]
@@ -120,7 +132,7 @@ async function applyEntriesInTx(tx, entries, { postingId, userId, referenceType,
     const current = toDecimal(row.quantity);
     const next = quantizeQty(current.add(delta));
     if (next.lt(0)) {
-      throw new InsufficientStockError("Insufficient stock on hand", {
+      throw new InsufficientStockError("There isn't enough in stock for that.", {
         entityType: entry.entityType,
         entityId: entry.entityId,
         current: decimalToString(current),
@@ -165,7 +177,7 @@ async function applyEntriesInTx(tx, entries, { postingId, userId, referenceType,
  */
 export async function postEntries(entries, options = {}) {
   if (!Array.isArray(entries) || entries.length === 0) {
-    throw new LedgerValidationError("At least one ledger entry is required");
+    throw new LedgerValidationError("Something went wrong. Please try again.");
   }
 
   const postingId = options.postingId || crypto.randomUUID();
@@ -174,22 +186,22 @@ export async function postEntries(entries, options = {}) {
   const referenceId = options.referenceId ?? null;
 
   const normalized = entries.map((e, i) => {
-    if (!e.teamId) throw new LedgerValidationError(`entries[${i}].teamId is required`);
+    if (!e.teamId) throw new LedgerValidationError("Something went wrong. Please try again.");
     if (e.entityType === "property_stock") {
       throw new LedgerValidationError(
-        `entries[${i}]: new property_stock posts are not allowed`
+        "Something went wrong. Please try again."
       );
     }
     if (!e.entityType || e.entityType !== "stock_on_hand") {
-      throw new LedgerValidationError(`entries[${i}].entityType is invalid`);
+      throw new LedgerValidationError("Something went wrong. Please try again.");
     }
-    if (!e.entityId) throw new LedgerValidationError(`entries[${i}].entityId is required`);
+    if (!e.entityId) throw new LedgerValidationError("Something went wrong. Please try again.");
     if (!e.transactionType) {
-      throw new LedgerValidationError(`entries[${i}].transactionType is required`);
+      throw new LedgerValidationError("Something went wrong. Please try again.");
     }
     const delta = quantizeQty(e.quantityDelta);
     if (delta.isZero()) {
-      throw new LedgerValidationError(`entries[${i}].quantityDelta cannot be zero`);
+      throw new LedgerValidationError("Enter a quantity other than zero.");
     }
     return {
       teamId: e.teamId,
@@ -215,13 +227,13 @@ async function resolveStockOnHandForSku(
   { createIfMissing = false, db = prisma } = {}
 ) {
   if (!stockLocationId) {
-    throw new LedgerValidationError("stockLocationId is required");
+    throw new LedgerValidationError("Choose a storage location.");
   }
   const sku = await db.sku.findUnique({
     where: { id: skuId },
   });
   if (!sku || sku.teamId !== teamId) {
-    throw new LedgerValidationError("Pack not found");
+    throw new LedgerValidationError("We couldn't find that pack.");
   }
   if (sku.archivedAt) {
     throw new LedgerValidationError("That pack has been archived");
@@ -230,7 +242,7 @@ async function resolveStockOnHandForSku(
     where: { id: stockLocationId, teamId, archivedAt: null },
   });
   if (!location) {
-    throw new LedgerValidationError("Stock location not found for team");
+    throw new LedgerValidationError("We couldn't find that location.");
   }
 
   let stockOnHand = await db.stockOnHand.findUnique({
@@ -261,13 +273,13 @@ export function parsePurchasedAt(purchasedAt) {
   if (purchasedAt == null || purchasedAt === "") return new Date();
   const parsed = new Date(purchasedAt);
   if (Number.isNaN(parsed.getTime())) {
-    throw new LedgerValidationError("purchasedAt must be a valid date");
+    throw new LedgerValidationError("Enter a valid date.");
   }
   const maxFuture = new Date();
   maxFuture.setDate(maxFuture.getDate() + 1);
   maxFuture.setHours(23, 59, 59, 999);
   if (parsed.getTime() > maxFuture.getTime()) {
-    throw new LedgerValidationError("purchasedAt cannot be more than 1 day in the future");
+    throw new LedgerValidationError("The date can't be more than a day in the future.");
   }
   return parsed;
 }
@@ -295,7 +307,7 @@ export async function receiveStockInTx(
 ) {
   const qty = quantizeQty(packQty);
   if (!(qty.gt(0))) {
-    throw new LedgerValidationError("Receive quantity must be greater than zero");
+    throw new LedgerValidationError("Enter a quantity greater than zero.");
   }
 
   const { sku, stockOnHand } = await resolveStockOnHandForSku(teamId, skuId, stockLocationId, {
@@ -318,7 +330,7 @@ export async function receiveStockInTx(
     Decimal.ROUND_HALF_UP
   );
   if (price.lt(0)) {
-    throw new LedgerValidationError("purchasePrice cannot be negative");
+    throw new LedgerValidationError("Price can't be negative.");
   }
 
   const unitRate = computeUnitRate(price, sku.packSize);
@@ -397,7 +409,7 @@ export async function adjustStockOnHand({
 }) {
   const delta = quantizeQty(quantityDelta);
   if (delta.isZero()) {
-    throw new LedgerValidationError("Adjustment quantityDelta cannot be zero");
+    throw new LedgerValidationError("Enter a quantity other than zero.");
   }
   const { stockOnHand } = await resolveStockOnHandForSku(teamId, skuId, stockLocationId, {
     createIfMissing: true,
@@ -434,11 +446,11 @@ export async function postBreakPackMove({
   postingId,
 }) {
   if (direction !== "replenish" && direction !== "return") {
-    throw new LedgerValidationError("direction must be replenish or return");
+    throw new LedgerValidationError("Something went wrong. Please try again.");
   }
   const base = quantizeQty(baseQty);
   if (!(base.gt(0))) {
-    throw new LedgerValidationError("baseQty must be greater than zero");
+    throw new LedgerValidationError("Enter a quantity greater than zero.");
   }
 
   const { sku, stockOnHand } = await resolveStockOnHandForSku(teamId, skuId, stockLocationId);
@@ -446,13 +458,13 @@ export async function postBreakPackMove({
     where: { id: propertyId, teamId },
   });
   if (!property) {
-    throw new LedgerValidationError("Property not found for team");
+    throw new LedgerValidationError("We couldn't find that property.");
   }
   const supplyItem = await prisma.supplyItem.findFirst({
     where: { id: sku.supplyItemId, teamId },
   });
   if (!supplyItem || supplyItem.archivedAt) {
-    throw new LedgerValidationError("Supply item not found or archived");
+    throw new LedgerValidationError("We couldn't find that item.");
   }
 
   const packQty = computePackQtyFromBase(base, sku.packSize);
@@ -504,7 +516,7 @@ function parseReportDateInput(value, fieldName) {
   if (!raw) return null;
   const parsed = DATE_ONLY_RE.test(raw) ? new Date(`${raw}T00:00:00.000Z`) : new Date(raw);
   if (Number.isNaN(parsed.getTime())) {
-    throw new LedgerValidationError(`${fieldName} must be a valid date`);
+    throw new LedgerValidationError(`Enter a valid ${FIELD_LABELS[fieldName]?.toLowerCase() || "date"}.`);
   }
   return { parsed, isDateOnly: DATE_ONLY_RE.test(raw) };
 }
@@ -514,7 +526,7 @@ function buildBusinessDateRange(fromDate, toDate) {
   const to = parseReportDateInput(toDate, "toDate");
 
   if (from && to && from.parsed.getTime() > to.parsed.getTime()) {
-    throw new LedgerValidationError("fromDate must be on or before toDate");
+    throw new LedgerValidationError("The start date must be on or before the end date.");
   }
 
   return {
@@ -667,18 +679,18 @@ export const locationSupplyThresholdOps = {
       where: { id: stockLocationId, teamId, archivedAt: null },
     });
     if (!location) {
-      throw new LedgerValidationError("Stock location not found for team");
+      throw new LedgerValidationError("We couldn't find that location.");
     }
     const supplyItem = await prisma.supplyItem.findFirst({
       where: { id: supplyItemId, teamId, archivedAt: null },
     });
     if (!supplyItem) {
-      throw new LedgerValidationError("Supply item not found for team");
+      throw new LedgerValidationError("We couldn't find that item.");
     }
     const point = quantizeQty(reorderPoint ?? 0);
     const qty = quantizeQty(reorderQuantity ?? 0);
     if (point.lt(0) || qty.lt(0)) {
-      throw new LedgerValidationError("reorderPoint and reorderQuantity cannot be negative");
+      throw new LedgerValidationError("The low-stock alert and usual order amount can't be negative.");
     }
     const row = await prisma.locationSupplyThreshold.upsert({
       where: {
@@ -843,20 +855,20 @@ export const propertySupplyItemOps = {
   async upsert(teamId, propertyId, supplyItemId, { parQuantity }) {
     const property = await prisma.property.findFirst({ where: { id: propertyId, teamId } });
     if (!property) {
-      throw new LedgerValidationError("Property not found for team");
+      throw new LedgerValidationError("We couldn't find that property.");
     }
     if (property.archivedAt) {
-      throw new LedgerValidationError("Archived properties cannot be changed.");
+      throw new LedgerValidationError("Archived properties can't be changed.");
     }
     const supplyItem = await prisma.supplyItem.findFirst({
       where: { id: supplyItemId, teamId, archivedAt: null },
     });
     if (!supplyItem) {
-      throw new LedgerValidationError("Supply item not found for team");
+      throw new LedgerValidationError("We couldn't find that item.");
     }
     const par = quantizeQty(parQuantity ?? 0);
     if (par.lt(0)) {
-      throw new LedgerValidationError("parQuantity cannot be negative");
+      throw new LedgerValidationError("The keep-stocked-at amount can't be negative.");
     }
     const row = await prisma.propertySupplyItem.upsert({
       where: {
@@ -896,10 +908,10 @@ export const propertySupplyItemOps = {
     }
     const property = await prisma.property.findFirst({ where: { id: propertyId, teamId } });
     if (!property) {
-      throw new LedgerValidationError("Property not found for team");
+      throw new LedgerValidationError("We couldn't find that property.");
     }
     if (property.archivedAt) {
-      throw new LedgerValidationError("Archived properties cannot be changed.");
+      throw new LedgerValidationError("Archived properties can't be changed.");
     }
 
     const ids = [...new Set(items.map((i) => i?.supplyItemId).filter((id) => typeof id === "string" && id))];
@@ -965,10 +977,10 @@ export const propertySupplyItemOps = {
   async remove(teamId, propertyId, supplyItemId) {
     const property = await prisma.property.findFirst({ where: { id: propertyId, teamId } });
     if (!property) {
-      throw new LedgerValidationError("Property not found for team");
+      throw new LedgerValidationError("We couldn't find that property.");
     }
     if (property.archivedAt) {
-      throw new LedgerValidationError("Archived properties cannot be changed.");
+      throw new LedgerValidationError("Archived properties can't be changed.");
     }
     const result = await prisma.propertySupplyItem.deleteMany({
       where: { propertyId, supplyItemId },

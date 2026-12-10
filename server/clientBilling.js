@@ -5,6 +5,7 @@
 
 import { DateTime } from "luxon";
 import { prisma } from "./db.js";
+import { normalizeCurrency } from "./regionalSettings.js";
 import { moneyStr, qtyStr, Decimal, trimQty, money2, unitRateStr } from "./decimalUtil.js";
 
 const MONEY_DP = 4;
@@ -22,7 +23,7 @@ function resolveTimezone(tz) {
   const zone = tz && String(tz).trim() ? String(tz).trim() : "America/Toronto";
   const probe = DateTime.now().setZone(zone);
   if (!probe.isValid) {
-    throw new ClientBillingError(`Invalid billing timezone: ${zone}`, "INVALID_TIMEZONE");
+    throw new ClientBillingError(`“${zone}” isn't a time zone we recognise.`, "INVALID_TIMEZONE");
   }
   return zone;
 }
@@ -71,7 +72,7 @@ export function periodContaining(instant, frequency, { zone, teamCreatedAt }) {
     return { start: start.toUTC().toJSDate(), end: end.toUTC().toJSDate() };
   }
 
-  throw new ClientBillingError(`Unknown billing frequency: ${frequency}`, "VALIDATION");
+  throw new ClientBillingError("Choose weekly, biweekly or monthly billing.", "VALIDATION");
 }
 
 /**
@@ -230,7 +231,7 @@ export async function createInvoiceWithRetry(teamId, createInvoice, { tx = prism
     }
   }
 
-  throw new ClientBillingError("Unable to allocate a unique invoice number.", "CONFLICT", {
+  throw new ClientBillingError("We couldn't create a unique invoice number. Please try again.", "CONFLICT", {
     cause: lastError?.message || null,
   });
 }
@@ -278,11 +279,19 @@ async function invoiceExistsForPeriod(teamId, clientId, periodStart, periodEnd) 
   return Boolean(existing);
 }
 
-function buildLineDescription(rl) {
-  const itemName = rl.supplyItem?.name || rl.sku?.name || "Supply";
-  const skuName = rl.sku?.name && rl.sku.name !== itemName ? ` (${rl.sku.name})` : "";
-  const dir = rl.replenishment?.direction === "return" ? "Return credit" : "Replenishment";
-  return `${dir}: ${itemName}${skuName}`;
+/**
+ * What the client reads on the invoice: "Supplies delivered: Toilet paper (Kirkland, pack of 40)".
+ * Auto-named packs already start with the item name, so it isn't repeated.
+ */
+export function buildLineDescription(rl) {
+  const itemName = rl.supplyItem?.name || rl.sku?.name || "Item";
+  const skuName = rl.sku?.name || "";
+  let label = itemName;
+  if (skuName && skuName !== itemName) {
+    label = skuName.toLowerCase().startsWith(itemName.toLowerCase()) ? skuName : `${itemName} (${skuName})`;
+  }
+  const prefix = rl.replenishment?.direction === "return" ? "Credit for returned supplies" : "Supplies delivered";
+  return `${prefix}: ${label}`;
 }
 
 /**
@@ -291,7 +300,7 @@ function buildLineDescription(rl) {
 export async function generateDraftInvoicesForTeam(teamId, { clientId = null, asOf = new Date() } = {}) {
   const team = await prisma.team.findUnique({ where: { id: teamId } });
   if (!team) {
-    throw new ClientBillingError("Team not found", "NOT_FOUND");
+    throw new ClientBillingError("We couldn't find your account.", "NOT_FOUND");
   }
   const zone = resolveTimezone(team.billingTimezone);
 
@@ -400,6 +409,7 @@ export async function generateDraftInvoicesForTeam(teamId, { clientId = null, as
                     total: total.toFixed(2),
                     status: "draft",
                     notes: "",
+                    currency: normalizeCurrency(team.currency),
                     lines: {
                       create: lineData.map((l) => ({
                         propertyId: l.propertyId,
@@ -483,7 +493,7 @@ export async function updateDraftInvoice(teamId, id, { taxRate, notes, status, d
   if (date !== undefined) data.date = date;
   if (status !== undefined) {
     if (!["draft", "sent", "paid", "overdue"].includes(status)) {
-      throw new ClientBillingError("Invalid status", "VALIDATION");
+      throw new ClientBillingError("That isn't a valid invoice status.", "VALIDATION");
     }
     data.status = status;
   }
@@ -491,11 +501,11 @@ export async function updateDraftInvoice(teamId, id, { taxRate, notes, status, d
   if (taxRate !== undefined) {
     if (existing.status !== "draft" && existing.lines.length > 0) {
       // Allow tax edit only on drafts for scheduled invoices
-      throw new ClientBillingError("Only draft invoices can change tax rate", "VALIDATION");
+      throw new ClientBillingError("You can only change the tax rate on a draft invoice.", "VALIDATION");
     }
     const rate = new Decimal(taxRate);
     if (rate.lt(0)) {
-      throw new ClientBillingError("taxRate cannot be negative", "VALIDATION");
+      throw new ClientBillingError("Tax rate can't be negative.", "VALIDATION");
     }
     let subtotal = new Decimal(0);
     if (existing.lines.length > 0) {
@@ -590,31 +600,32 @@ export function invoiceLinesToCsvRows(invoice) {
 }
 
 export function buildInvoicesCsv(invoices) {
-  const header = [
-    "invoiceNumber",
-    "clientName",
-    "status",
-    "date",
-    "dueDate",
-    "billingPeriodStart",
-    "billingPeriodEnd",
-    "property",
-    "description",
-    "quantity",
-    "unitPrice",
-    "amount",
-    "tax",
-    "total",
+  // [row key, plain-language column heading]
+  const columns = [
+    ["invoiceNumber", "Invoice number"],
+    ["clientName", "Client"],
+    ["status", "Status"],
+    ["date", "Date"],
+    ["dueDate", "Due date"],
+    ["billingPeriodStart", "Period start"],
+    ["billingPeriodEnd", "Period end"],
+    ["property", "Property"],
+    ["description", "Description"],
+    ["quantity", "Quantity"],
+    ["unitPrice", "Price each"],
+    ["amount", "Amount"],
+    ["tax", "Tax"],
+    ["total", "Total"],
   ];
   const escape = (v) => {
     const s = String(v ?? "");
     if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   };
-  const lines = [header.join(",")];
+  const lines = [columns.map(([, label]) => escape(label)).join(",")];
   for (const inv of invoices) {
     for (const row of invoiceLinesToCsvRows(inv)) {
-      lines.push(header.map((h) => escape(row[h])).join(","));
+      lines.push(columns.map(([key]) => escape(row[key])).join(","));
     }
   }
   return lines.join("\n");

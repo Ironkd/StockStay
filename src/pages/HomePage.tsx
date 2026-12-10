@@ -252,7 +252,7 @@ export const HomePage: React.FC = () => {
               <Link to="/properties">Add property</Link>
             </li>
             <li>
-              <Link to="/stock">Add stock location</Link>
+              <Link to="/stock">Add storage location</Link>
             </li>
             <li>
               <Link to="/stock?receive=1">Receive stock</Link>
@@ -278,24 +278,24 @@ export const HomePage: React.FC = () => {
             type="button"
             className="stat-card warning clickable-stat-card"
             onClick={() => navigate("/stock")}
-            aria-label={`View ${stats.lowStockCount} low stock location items`}
+            aria-label={`View ${stats.lowStockCount} items running low`}
           >
             <div className="stat-icon"><Icon name="warning" size={26} /></div>
             <div className="stat-content">
               <div className="stat-value">{stats.lowStockCount}</div>
-              <div className="stat-label">Location items low on stock</div>
+              <div className="stat-label">Items running low</div>
             </div>
           </button>
           <button
             type="button"
             className="stat-card clickable-stat-card"
             onClick={() => navigate("/billing")}
-            aria-label={`View ${stats.unbilledCount} unbilled lines`}
+            aria-label={`View ${stats.unbilledCount} items not yet invoiced`}
           >
             <div className="stat-icon"><Icon name="billing" size={26} /></div>
             <div className="stat-content">
               <div className="stat-value">{stats.unbilledCount}</div>
-              <div className="stat-label">Unbilled Lines</div>
+              <div className="stat-label">Not yet invoiced</div>
             </div>
           </button>
           {!stats.hasStockOnHand && (
@@ -333,7 +333,7 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="chart-panel">
-          <h3>Overdue Invoices</h3>
+          <h3>Overdue invoices</h3>
           {invoicesError ? (
             <EmptyState
               title="Couldn't load overdue invoices"
@@ -346,7 +346,7 @@ export const HomePage: React.FC = () => {
             <div className="overdue-invoices-section">
               <div className="overdue-summary">
                 <div className="overdue-stat">
-                  <span className="overdue-label">Total Overdue:</span>
+                  <span className="overdue-label">Total overdue:</span>
                   <span className="overdue-amount">{formatCurrency(stats.overdueTotal)}</span>
                 </div>
                 <div className="overdue-stat">
@@ -360,7 +360,7 @@ export const HomePage: React.FC = () => {
                     <tr>
                       <th>Invoice #</th>
                       <th>Client</th>
-                      <th>Due Date</th>
+                      <th>Due date</th>
                       <th>Amount</th>
                       <th>Status</th>
                     </tr>

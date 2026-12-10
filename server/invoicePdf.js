@@ -153,8 +153,8 @@ function drawTableHeader(doc, colX, rgb) {
   doc.rect(colX[0], top, 512, 18).fill(`rgb(${rgb.r},${rgb.g},${rgb.b})`);
   doc.fillColor("#ffffff").fontSize(9);
   doc.text("Item", colX[0] + 4, top + 4, { width: 220 });
-  doc.text("Qty", colX[1], top + 4, { width: 50, align: "right" });
-  doc.text("Price", colX[2], top + 4, { width: 50, align: "right" });
+  doc.text("Quantity", colX[1], top + 4, { width: 50, align: "right" });
+  doc.text("Price each", colX[2], top + 4, { width: 50, align: "right" });
   doc.text("Total", colX[3], top + 4, { width: 60, align: "right" });
   doc.fillColor("#334155").fontSize(9);
   doc.y = top + 22;
@@ -228,7 +228,7 @@ export function buildInvoicePdf(invoice, brandingSource = null) {
     doc.text(`Bill to: ${cleanText(invoice?.clientName)}`);
     doc.text(`Date: ${safeDate(invoice?.date)}    Due: ${safeDate(invoice?.dueDate)}`);
     if (invoice?.billingPeriodStart && invoice?.billingPeriodEnd) {
-      doc.text(`Period: ${safeDate(invoice.billingPeriodStart)} → ${safeDate(invoice.billingPeriodEnd)}`);
+      doc.text(`Billing period: ${safeDate(invoice.billingPeriodStart)} → ${safeDate(invoice.billingPeriodEnd)}`);
     }
 
     doc.moveDown();

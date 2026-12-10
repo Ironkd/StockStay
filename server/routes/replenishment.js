@@ -30,7 +30,7 @@ app.post("/api/replenishments", authenticateToken, requireInventoryWrite, async 
   try {
     const { stockLocationId, propertyId, lines } = req.body || {};
     if (!stockLocationId || !propertyId) {
-      return res.status(400).json({ message: "stockLocationId and propertyId are required." });
+      return res.status(400).json({ message: "Choose a location and a property." });
     }
     if (!assertPropertyAccess(res, req.currentUser, propertyId)) return;
     const result = await createReplenishment({
@@ -44,7 +44,7 @@ app.post("/api/replenishments", authenticateToken, requireInventoryWrite, async 
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error creating replenishment:", error);
-    res.status(500).json({ message: "Error creating replenishment" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -65,7 +65,7 @@ app.get("/api/replenishments", authenticateToken, requireInventoryRead, async (r
     );
   } catch (error) {
     console.error("Error listing replenishments:", error);
-    res.status(500).json({ message: "Error listing replenishments" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -74,7 +74,7 @@ app.post("/api/replenishments/transfers", authenticateToken, requireInventoryWri
     const { fromPropertyId, toPropertyId, stockLocationId, skuId, baseQty } = req.body || {};
     if (!fromPropertyId || !toPropertyId || !stockLocationId || !skuId || baseQty == null) {
       return res.status(400).json({
-        message: "fromPropertyId, toPropertyId, stockLocationId, skuId, and baseQty are required.",
+        message: "Something is missing. Please try again.",
       });
     }
     if (!assertPropertyAccess(res, req.currentUser, fromPropertyId, "You do not have access to the source property.")) {
@@ -97,7 +97,7 @@ app.post("/api/replenishments/transfers", authenticateToken, requireInventoryWri
     if (mapStockDomainError(res, error)) return;
     console.error("Error creating inter-property transfer:", error);
     res.status(500).json({
-      message: "Error creating transfer",
+      message: "Something went wrong. Please try again.",
       transferGroupId: error.transferGroupId || error.details?.transferGroupId,
       details: error.details,
     });
@@ -108,14 +108,14 @@ app.post("/api/replenishments/returns", authenticateToken, requireInventoryWrite
   try {
     const { reversesLineId, baseQty, stockLocationId, skuId } = req.body || {};
     if (!reversesLineId || baseQty == null) {
-      return res.status(400).json({ message: "reversesLineId and baseQty are required." });
+      return res.status(400).json({ message: "Something is missing. Please try again." });
     }
     const originalLine = await prisma.replenishmentLine.findFirst({
       where: { id: reversesLineId },
       include: { replenishment: { select: { teamId: true, propertyId: true } } },
     });
     if (!originalLine || originalLine.replenishment.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Line not found." });
+      return res.status(404).json({ message: "We couldn't find that item." });
     }
     if (!assertPropertyAccess(res, req.currentUser, originalLine.replenishment.propertyId)) return;
     const result = await createReturn({
@@ -130,7 +130,7 @@ app.post("/api/replenishments/returns", authenticateToken, requireInventoryWrite
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error creating return:", error);
-    res.status(500).json({ message: "Error creating return" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -146,7 +146,7 @@ app.get(
       if (!propertyId || !supplyItemId) {
         return res
           .status(400)
-          .json({ message: "propertyId and supplyItemId query params are required." });
+          .json({ message: "Something is missing. Please try again." });
       }
       if (!assertPropertyAccess(res, req.currentUser, propertyId)) return;
       const result = await listUnrevertedLinesForPropertySupply(
@@ -158,7 +158,7 @@ app.get(
     } catch (error) {
       if (mapStockDomainError(res, error)) return;
       console.error("Error listing unreverted lines:", error);
-      res.status(500).json({ message: "Error listing unreverted lines" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -170,27 +170,27 @@ app.get("/api/replenishments/lines/:id/returnable", authenticateToken, requireIn
       include: { replenishment: { select: { teamId: true, propertyId: true } } },
     });
     if (!line || line.replenishment.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Line not found." });
+      return res.status(404).json({ message: "We couldn't find that item." });
     }
     if (!assertPropertyAccess(res, req.currentUser, line.replenishment.propertyId)) return;
     const row = await getReturnableQty(req.currentUser.teamId, req.params.id);
-    if (!row) return res.status(404).json({ message: "Line not found." });
+    if (!row) return res.status(404).json({ message: "We couldn't find that item." });
     res.json(row);
   } catch (error) {
     console.error("Error fetching returnable qty:", error);
-    res.status(500).json({ message: "Error fetching returnable qty" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
 app.get("/api/replenishments/:id", authenticateToken, requireInventoryRead, async (req, res) => {
   try {
     const row = await getReplenishment(req.currentUser.teamId, req.params.id);
-    if (!row) return res.status(404).json({ message: "Replenishment not found." });
+    if (!row) return res.status(404).json({ message: "We couldn't find that delivery." });
     if (!assertPropertyAccess(res, req.currentUser, row.propertyId ?? row.property?.id)) return;
     res.json(row);
   } catch (error) {
     console.error("Error fetching replenishment:", error);
-    res.status(500).json({ message: "Error fetching replenishment" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -198,18 +198,18 @@ app.get("/api/unbilled-lines", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "User does not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     const canAccess =
       userHasPageAccess(currentUser, "invoices") || userHasPageAccess(currentUser, "inventory");
     if (!canAccess) {
-      return res.status(403).json({ message: "You do not have access to unbilled lines." });
+      return res.status(403).json({ message: "You don't have access to items waiting to be invoiced." });
     }
     const rows = await listUnbilledLines(currentUser.teamId);
     res.json(filterByPropertyAccess(currentUser, rows, (row) => row.property?.id));
   } catch (error) {
     console.error("Error listing unbilled lines:", error);
-    res.status(500).json({ message: "Error listing unbilled lines" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 }

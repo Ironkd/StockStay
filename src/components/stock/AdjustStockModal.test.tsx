@@ -147,11 +147,11 @@ describe("AdjustStockModal", () => {
 
   it("shows an error from the server and stays open", async () => {
     const user = userEvent.setup();
-    adjustMock.mockRejectedValueOnce(new Error("Insufficient stock on hand"));
+    adjustMock.mockRejectedValueOnce(new Error("There isn't enough in stock for that."));
     const { onAdjusted } = renderModal();
     await user.type(screen.getByLabelText(/How many packs are there now/), "1");
     await user.click(screen.getByRole("button", { name: "Update stock" }));
-    expect(await screen.findByText("Insufficient stock on hand")).toBeInTheDocument();
+    expect(await screen.findByText("There isn't enough in stock for that.")).toBeInTheDocument();
     expect(onAdjusted).not.toHaveBeenCalled();
   });
 });

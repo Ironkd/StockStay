@@ -51,17 +51,17 @@ app.get("/api/properties", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "User does not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
 
     const properties = await propertyOps.findAllByTeam(currentUser.teamId);
     res.json(filterByPropertyAccess(currentUser, properties));
   } catch (error) {
     console.error("Error fetching properties:", error);
-    res.status(500).json({ message: "Error fetching properties" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -72,11 +72,11 @@ app.post("/api/properties", authenticateToken, async (req, res) => {
     const currentUser = await loadCurrentUser(req);
 
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "User does not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
 
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
 
     // Only owners can create properties (simple rule for now)
@@ -88,12 +88,12 @@ app.post("/api/properties", authenticateToken, async (req, res) => {
 
     const team = await teamOps.findById(currentUser.teamId);
     if (!team) {
-      return res.status(404).json({ message: "Team not found." });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
 
     let organization = await organizationOps.findById(team.organizationId);
     if (!organization) {
-      return res.status(404).json({ message: "Organization not found." });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
 
     // Check if trial has expired and downgrade if needed
@@ -119,7 +119,7 @@ app.post("/api/properties", authenticateToken, async (req, res) => {
         toPlanLimitResponse(
           propertyCheck,
           propertyCheck.plan === "free"
-            ? "Free plan property limit reached. Upgrade your plan to add more."
+            ? "You've reached your plan's limit for properties. Upgrade to add more."
             : undefined
         )
       );
@@ -133,7 +133,7 @@ app.post("/api/properties", authenticateToken, async (req, res) => {
     if (clientId) {
       const client = await clientOps.findById(clientId);
       if (!client || client.teamId !== currentUser.teamId) {
-        return res.status(400).json({ message: "Billing client not found for this team." });
+        return res.status(400).json({ message: "We couldn't find that client." });
       }
     }
 
@@ -173,7 +173,7 @@ app.post("/api/properties", authenticateToken, async (req, res) => {
     res.status(201).json(property);
   } catch (error) {
     console.error("Error creating property:", error);
-    res.status(500).json({ message: "Error creating property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -181,10 +181,10 @@ app.put("/api/properties/:id", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "You do not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can update properties." });
@@ -192,17 +192,17 @@ app.put("/api/properties/:id", authenticateToken, async (req, res) => {
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((w) => w.id === req.params.id);
     if (!property) {
-      return res.status(404).json({ message: "Property not found." });
+      return res.status(404).json({ message: "We couldn't find that property." });
     }
     if (!assertPropertyAccess(res, currentUser, property.id)) return;
     if (property.archivedAt) {
-      return res.status(409).json({ message: "Archived properties cannot be edited.", code: "PROPERTY_ARCHIVED" });
+      return res.status(409).json({ message: "Archived properties can't be edited.", code: "PROPERTY_ARCHIVED" });
     }
     const { name, location, clientId, markupPercentage } = req.body;
     if (clientId) {
       const client = await clientOps.findById(clientId);
       if (!client || client.teamId !== currentUser.teamId) {
-        return res.status(400).json({ message: "Billing client not found for this team." });
+        return res.status(400).json({ message: "We couldn't find that client." });
       }
     }
     const updated = await propertyOps.update(req.params.id, {
@@ -219,7 +219,7 @@ app.put("/api/properties/:id", authenticateToken, async (req, res) => {
     res.json(updated);
   } catch (error) {
     console.error("Error updating property:", error);
-    res.status(500).json({ message: "Error updating property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -227,10 +227,10 @@ app.post("/api/properties/:id/archive", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "You do not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can archive properties." });
@@ -238,7 +238,7 @@ app.post("/api/properties/:id/archive", authenticateToken, async (req, res) => {
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((row) => row.id === req.params.id);
     if (!property) {
-      return res.status(404).json({ message: "Property not found." });
+      return res.status(404).json({ message: "We couldn't find that property." });
     }
     if (!assertPropertyAccess(res, currentUser, property.id)) return;
     const archived = property.archivedAt
@@ -247,7 +247,7 @@ app.post("/api/properties/:id/archive", authenticateToken, async (req, res) => {
     res.json(archived);
   } catch (error) {
     console.error("Error archiving property:", error);
-    res.status(500).json({ message: "Error archiving property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -255,10 +255,10 @@ app.post("/api/properties/:id/restore", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "You do not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can restore properties." });
@@ -266,7 +266,7 @@ app.post("/api/properties/:id/restore", authenticateToken, async (req, res) => {
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((row) => row.id === req.params.id);
     if (!property) {
-      return res.status(404).json({ message: "Property not found." });
+      return res.status(404).json({ message: "We couldn't find that property." });
     }
     if (!assertPropertyAccess(res, currentUser, property.id)) return;
     const restored = property.archivedAt
@@ -275,7 +275,7 @@ app.post("/api/properties/:id/restore", authenticateToken, async (req, res) => {
     res.json(restored);
   } catch (error) {
     console.error("Error restoring property:", error);
-    res.status(500).json({ message: "Error restoring property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -283,10 +283,10 @@ app.delete("/api/properties/:id", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "You do not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can delete properties." });
@@ -294,11 +294,11 @@ app.delete("/api/properties/:id", authenticateToken, async (req, res) => {
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((w) => w.id === req.params.id);
     if (!property) {
-      return res.status(404).json({ message: "Property not found." });
+      return res.status(404).json({ message: "We couldn't find that property." });
     }
     if (!assertPropertyAccess(res, currentUser, property.id)) return;
     if (property.archivedAt) {
-      return res.status(409).json({ message: "Archived properties cannot be changed.", code: "PROPERTY_ARCHIVED" });
+      return res.status(409).json({ message: "Archived properties can't be changed.", code: "PROPERTY_ARCHIVED" });
     }
     try {
       await propertyOps.delete(req.params.id);
@@ -311,7 +311,7 @@ app.delete("/api/properties/:id", authenticateToken, async (req, res) => {
     res.json({ message: "Property deleted successfully" });
   } catch (error) {
     console.error("Error deleting property:", error);
-    res.status(500).json({ message: "Error deleting property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -320,18 +320,18 @@ app.post("/api/properties/bulk", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "User does not belong to a team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "inventory")) {
-      return res.status(403).json({ message: "You do not have access to Inventory." });
+      return res.status(403).json({ message: "You don't have access to Stock." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can create properties." });
     }
     const team = await teamOps.findById(currentUser.teamId);
-    if (!team) return res.status(404).json({ message: "Team not found." });
+    if (!team) return res.status(404).json({ message: "We couldn't find your account." });
     let organization = await organizationOps.findById(team.organizationId);
-    if (!organization) return res.status(404).json({ message: "Organization not found." });
+    if (!organization) return res.status(404).json({ message: "We couldn't find your account." });
     if (organization.isOnTrial && isTrialExpired(organization)) {
       const freeLimits = getPlanLimits("free");
       await organizationOps.update(organization.id, {
@@ -377,7 +377,7 @@ app.post("/api/properties/bulk", authenticateToken, async (req, res) => {
       return res.status(403).json({ ...toPlanLimitResponse(check, room), remaining });
     }
     console.error("Error bulk creating properties:", error);
-    res.status(500).json({ message: "Error creating properties" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -394,12 +394,12 @@ app.get(
       if (!assertPropertyAccess(res, req.currentUser, req.params.id)) return;
       const rows = await propertySupplyItemOps.listByProperty(req.currentUser.teamId, req.params.id);
       if (!rows) {
-        return res.status(404).json({ message: "Property not found." });
+        return res.status(404).json({ message: "We couldn't find that property." });
       }
       res.json(rows);
     } catch (error) {
       console.error("Error listing property supply items:", error);
-      res.status(500).json({ message: "Error listing property supply items" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -426,7 +426,7 @@ app.post(
         });
       }
       console.error("Error bulk updating property supply items:", error);
-      res.status(500).json({ message: "Error updating property supply items" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -451,7 +451,7 @@ app.put(
       }
       if (mapStockDomainError(res, error)) return;
       console.error("Error updating property supply item:", error);
-      res.status(500).json({ message: "Error updating property supply item" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -469,15 +469,15 @@ app.delete(
         req.params.supplyItemId
       );
       if (!removed) {
-        return res.status(404).json({ message: "Property supply item not found." });
+        return res.status(404).json({ message: "We couldn't find that item for this property." });
       }
-      res.json({ message: "Property supply item removed." });
+      res.json({ message: "Item removed from this property." });
     } catch (error) {
       if (error instanceof LedgerValidationError) {
         return res.status(400).json({ message: error.message, code: error.code });
       }
       console.error("Error removing property supply item:", error);
-      res.status(500).json({ message: "Error removing property supply item" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );

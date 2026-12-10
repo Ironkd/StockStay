@@ -80,4 +80,32 @@ export function unitRateStr(value) {
   return n.toFixed(2);
 }
 
+/**
+ * Money as text for emails and plain-text bodies, in the invoice's own currency.
+ * Fixed en-US formatting so the result doesn't depend on the server's locale:
+ * USD reads "$12.00", CAD reads "CA$12.00".
+ */
+export function moneyText(value, currency = "USD") {
+  const n = Number(value);
+  const amount = Number.isFinite(n) ? n : 0;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
+
+/** Like {@link moneyText} but keeps up to 4 dp for per-unit prices under 1 ("$0.004"). */
+export function rateText(value, currency = "USD") {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0 || Math.abs(n) >= 1) return moneyText(n, currency);
+  const symbol = moneyText(0, currency).replace("0.00", "");
+  return `${n < 0 ? "-" : ""}${symbol}${unitRateStr(Math.abs(n))}`;
+}
+
 export { Decimal };

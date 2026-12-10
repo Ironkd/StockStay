@@ -26,7 +26,14 @@ function parseDecimal(value, fieldName) {
     if (!decimal.isFinite()) throw new Error("not finite");
     return decimal;
   } catch {
-    const error = new Error(`${fieldName} must be a valid number`);
+    const label = /quantity$/i.test(fieldName)
+      ? "Quantity"
+      : /unitPrice$/i.test(fieldName)
+        ? "Price each"
+        : fieldName === "taxRate"
+          ? "Tax rate"
+          : "Amount";
+    const error = new Error(`${label} must be a valid number.`);
     error.code = "VALIDATION";
     throw error;
   }
@@ -47,7 +54,7 @@ function normalizeManualInvoice(invoiceData = {}, existingInvoice = null) {
     "taxRate"
   );
   if (taxRate.lt(0)) {
-    const error = new Error("taxRate cannot be negative");
+    const error = new Error("Tax rate can't be negative.");
     error.code = "VALIDATION";
     throw error;
   }
@@ -153,7 +160,7 @@ app.get("/api/invoices", authenticateToken, async (req, res) => {
     const wantsPaginated = String(req.query.paginated || "").toLowerCase() === "true";
 
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     if (!currentUser?.teamId) {
       if (wantsPaginated) {
@@ -354,7 +361,7 @@ app.get("/api/invoices", authenticateToken, async (req, res) => {
     res.json(invoices);
   } catch (error) {
     console.error("Error fetching invoices:", error);
-    res.status(500).json({ message: "Error fetching invoices" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -362,10 +369,10 @@ app.get("/api/invoices/export.csv", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "No active team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     const idsRaw = typeof req.query.ids === "string" ? req.query.ids : "";
     const ids = idsRaw
@@ -386,7 +393,7 @@ app.get("/api/invoices/export.csv", authenticateToken, async (req, res) => {
     res.send(csv);
   } catch (error) {
     console.error("Error exporting invoices CSV:", error);
-    res.status(500).json({ message: "Error exporting invoices" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -395,7 +402,7 @@ app.get("/api/invoices/:id", authenticateToken, async (req, res) => {
     const currentUser = await loadCurrentUser(req);
 
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     const invoice = await invoiceOps.findById(req.params.id, currentUser?.teamId);
 
@@ -406,7 +413,7 @@ app.get("/api/invoices/:id", authenticateToken, async (req, res) => {
     res.json(invoice);
   } catch (error) {
     console.error("Error fetching invoice:", error);
-    res.status(500).json({ message: "Error fetching invoice" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -421,7 +428,7 @@ app.post("/api/invoices", authenticateToken, requireWriteAccess, async (req, res
       return res.status(403).json({ message: "You do not have access to create invoices." });
     }
     if (!currentUser?.teamId) {
-      return res.status(400).json({ message: "No active team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     const invoiceData = req.body;
 
@@ -432,7 +439,7 @@ app.post("/api/invoices", authenticateToken, requireWriteAccess, async (req, res
     ) {
       return res.status(410).json({
         message:
-          "Billing from inventory items is retired. Use replenishment (POST /api/replenishments); charges appear on unbilled lines until scheduled invoicing.",
+          "Billing from stock items directly is no longer available. Send stock to a property instead; the charges will wait under Not yet invoiced until your next draft invoices are created.",
         code: "GONE",
       });
     }
@@ -454,7 +461,7 @@ app.post("/api/invoices", authenticateToken, requireWriteAccess, async (req, res
       return res.status(400).json({ message: error.message });
     }
     console.error("Error creating invoice:", error);
-    res.status(500).json({ message: "Error creating invoice" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -463,7 +470,7 @@ app.put("/api/invoices/:id", authenticateToken, requireWriteAccess, async (req, 
     const currentUser = await loadCurrentUser(req);
 
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     const existingInvoice = await invoiceOps.findById(req.params.id, currentUser?.teamId);
 
@@ -517,7 +524,7 @@ app.put("/api/invoices/:id", authenticateToken, requireWriteAccess, async (req, 
       return res.status(400).json({ message: error.message });
     }
     console.error("Error updating invoice:", error);
-    res.status(500).json({ message: "Error updating invoice" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -526,7 +533,7 @@ app.delete("/api/invoices/:id", authenticateToken, requireWriteAccess, async (re
     const currentUser = await loadCurrentUser(req);
 
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     const invoice = await invoiceOps.findById(req.params.id, currentUser?.teamId);
 
@@ -546,7 +553,7 @@ app.delete("/api/invoices/:id", authenticateToken, requireWriteAccess, async (re
     res.json({ message: "Invoice deleted successfully" });
   } catch (error) {
     console.error("Error deleting invoice:", error);
-    res.status(500).json({ message: "Error deleting invoice" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -558,7 +565,7 @@ app.post("/api/invoices/:id/send", authenticateToken, requireWriteAccess, async 
     const currentUser = await loadCurrentUser(req);
     currentTeamId = currentUser?.teamId ?? null;
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     const invoice = await invoiceOps.findById(req.params.id, currentTeamId);
     if (!invoice) {
@@ -636,7 +643,7 @@ app.post("/api/invoices/:id/send", authenticateToken, requireWriteAccess, async 
         data: { status: originalStatus },
       });
       return res.status(500).json({
-        message: "Failed to send email. Check server email configuration (Resend or SMTP).",
+        message: "We couldn't send this invoice. Please try again, or contact support.",
       });
     }
     emailSent = true;
@@ -686,7 +693,7 @@ app.post("/api/invoices/:id/send", authenticateToken, requireWriteAccess, async 
       }
     } catch {}
     console.error("Error sending invoice:", error);
-    res.status(500).json({ message: "Error sending invoice." });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -694,10 +701,10 @@ app.post("/api/billing/generate-drafts", authenticateToken, requireWriteAccess, 
   try {
     const currentUser = await loadCurrentUser(req);
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     if (!currentUser.teamId) {
-      return res.status(400).json({ message: "No active team." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     const clientId =
       typeof req.body?.clientId === "string" && req.body.clientId.trim()
@@ -710,7 +717,7 @@ app.post("/api/billing/generate-drafts", authenticateToken, requireWriteAccess, 
       return res.status(error.code === "NOT_FOUND" ? 404 : 400).json({ message: error.message });
     }
     console.error("Error generating draft invoices:", error);
-    res.status(500).json({ message: "Error generating draft invoices" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -718,7 +725,7 @@ app.get("/api/invoices/:id/export.csv", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!userHasPageAccess(currentUser, "invoices")) {
-      return res.status(403).json({ message: "You do not have access to Invoices." });
+      return res.status(403).json({ message: "You don't have access to Billing." });
     }
     const invoice = await invoiceOps.findById(req.params.id, currentUser?.teamId);
     if (!invoice) {
@@ -733,7 +740,7 @@ app.get("/api/invoices/:id/export.csv", authenticateToken, async (req, res) => {
     res.send(csv);
   } catch (error) {
     console.error("Error exporting invoice CSV:", error);
-    res.status(500).json({ message: "Error exporting invoice" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 }

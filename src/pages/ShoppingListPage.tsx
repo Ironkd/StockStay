@@ -19,7 +19,7 @@ export const ShoppingListPage: React.FC = () => {
       const data = await locationSupplyThresholdsApi.listLowStock();
       setLowStock(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load low stock");
+      setError(err instanceof Error ? err.message : "Couldn’t load the shopping list. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -68,7 +68,7 @@ export const ShoppingListPage: React.FC = () => {
     return (
       <div className="shopping-list-page">
         <SectionHeader title="Shopping List" />
-        <EmptyState error title="Could not load shopping list" body={error} />
+        <EmptyState error title="Couldn’t load the shopping list" body={error} />
       </div>
     );
   }
@@ -84,7 +84,7 @@ export const ShoppingListPage: React.FC = () => {
         title="Shopping List"
         actions={
           <Button variant="secondary" size="sm" onClick={() => navigate("/stock")}>
-            View Stock
+            View stock
           </Button>
         }
       />
@@ -138,11 +138,11 @@ export const ShoppingListPage: React.FC = () => {
                             {row.stockLocation?.name ?? "Location"}
                           </span>
                           {" · "}
-                          On hand: {formatQty(onHand, 2)} {unitWord(unitCode, onHand)}
+                          In stock: {formatQty(onHand, 2)} {unitWord(unitCode, onHand)}
                           {reorderPoint > 0 && (
                             <>
                               {" "}
-                              · Reorder when below {formatQty(reorderPoint, 2)}
+                              · Low-stock alert at {formatQty(reorderPoint, 2)}
                             </>
                           )}
                           {need > 0 && (
@@ -152,7 +152,7 @@ export const ShoppingListPage: React.FC = () => {
                               }
                             >
                               {" "}
-                              · Need {formatQty(need, 2)} {unitWord(unitCode, need)}
+                              · Buy about {formatQty(need, 2)} {unitWord(unitCode, need)}
                             </span>
                           )}
                         </span>

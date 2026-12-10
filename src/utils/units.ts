@@ -1,4 +1,5 @@
 import type { UnitOfMeasure } from "../types";
+import type { UnitSystem } from "./regional";
 
 /**
  * Plain-language way to choose how a supply item is counted.
@@ -11,22 +12,63 @@ export type CountingOption = {
   mode: CountingMode;
   label: string;
   hint: string;
-  /** Unit codes available in this mode; the first is the default. */
+  /** Every unit code this mode can use (metric first, then US); the first is the default. */
   codes: string[];
+  /** Which of those codes belong to each measurement system. */
+  systems: { metric: string[]; us: string[] };
 };
 
 export const COUNTING_OPTIONS: CountingOption[] = [
-  { mode: "each", label: "Individual items", hint: "Bottles, rolls, pods, bars, bags", codes: ["ea"] },
-  { mode: "volume", label: "By volume", hint: "Liquids you measure out, e.g. from a bulk jug", codes: ["ml", "l"] },
-  { mode: "weight", label: "By weight", hint: "Powders you weigh out", codes: ["g", "kg"] },
+  { mode: "each", label: "Individual items", hint: "Bottles, rolls, pods, bars, bags", codes: ["ea"], systems: { metric: ["ea"], us: ["ea"] } },
+  {
+    mode: "volume",
+    label: "By volume",
+    hint: "Liquids you measure out, e.g. from a bulk jug",
+    codes: ["ml", "l", "fl_oz", "gal"],
+    systems: { metric: ["ml", "l"], us: ["fl_oz", "gal"] },
+  },
+  {
+    mode: "weight",
+    label: "By weight",
+    hint: "Powders you weigh out",
+    codes: ["g", "kg", "oz", "lb"],
+    systems: { metric: ["g", "kg"], us: ["oz", "lb"] },
+  },
 ];
 
 const UNIT_NAMES: Record<string, string> = {
   ml: "Millilitres (ml)",
   l: "Litres (l)",
+  fl_oz: "Fluid ounces (fl oz)",
+  gal: "Gallons (gal)",
   g: "Grams (g)",
   kg: "Kilograms (kg)",
+  oz: "Ounces (oz)",
+  lb: "Pounds (lb)",
 };
+
+/** How a unit reads inside a sentence or label: "fl oz" rather than the stored code "fl_oz". */
+export function unitShort(unitCode?: string): string {
+  if (unitCode === "fl_oz") return "fl oz";
+  return unitCode ?? "";
+}
+
+/**
+ * Units to offer for a counting mode, for the team's measurement choice.
+ * `currentCode` is always included, so an item set up in the other system never loses its unit.
+ */
+export function unitCodesFor(mode: CountingMode, system: UnitSystem, currentCode?: string): string[] {
+  const opt = countingOption(mode);
+  const base = system === "metric" ? opt.systems.metric : system === "us" ? opt.systems.us : opt.codes;
+  const codes = [...base];
+  if (currentCode && opt.codes.includes(currentCode) && !codes.includes(currentCode)) codes.push(currentCode);
+  return codes;
+}
+
+/** The unit a new item starts with in this mode ("both" starts metric, as before). */
+export function defaultUnitCode(mode: CountingMode, system: UnitSystem): string {
+  return unitCodesFor(mode, system)[0];
+}
 
 export function unitChoiceLabel(code: string): string {
   return UNIT_NAMES[code] ?? code;
@@ -56,6 +98,14 @@ export function packSizeLabel(unitCode?: string): string {
       return "Grams (g) in each pack";
     case "kg":
       return "Kilograms in each pack";
+    case "fl_oz":
+      return "Fluid ounces (fl oz) in each pack";
+    case "gal":
+      return "Gallons in each pack";
+    case "oz":
+      return "Ounces (oz) in each pack";
+    case "lb":
+      return "Pounds (lb) in each pack";
     case "ea":
     case undefined:
     case "":
@@ -76,14 +126,32 @@ export function packSizeShort(unitCode?: string): string {
       return "Litres per pack";
     case "kg":
       return "kg per pack";
+    case "gal":
+      return "Gallons per pack";
     default:
-      return `${unitCode} per pack`;
+      return `${unitShort(unitCode)} per pack`;
+  }
+}
+
+/** A believable container size for examples ("3 bottles of 750 ml", "3 bottles of 25 fl oz"). */
+export function unitExampleSize(unitCode?: string): number {
+  switch (unitCode) {
+    case "ml":
+      return 750;
+    case "fl_oz":
+      return 25;
+    case "g":
+      return 500;
+    case "oz":
+      return 16;
+    default:
+      return 1;
   }
 }
 
 export function packSizeHelp(unitCode?: string): string {
   return isMeasured(unitCode)
-    ? `Describe it like the label on the box. For 3 bottles of 750 ${unitCode}, enter 3 × 750 and we work out the total. For a single bottle, leave the first box blank.`
+    ? `Describe it like the label on the box. For 3 bottles of ${unitExampleSize(unitCode)} ${unitShort(unitCode)}, enter 3 × ${unitExampleSize(unitCode)} and we work out the total. For a single bottle, leave the first box blank.`
     : "How many items come in one pack you buy? Use 1 if it is sold individually.";
 }
 
@@ -92,7 +160,8 @@ export function unitWord(unitCode: string | undefined, qty: number): string {
   if (!unitCode || unitCode === "ea") return qty === 1 ? "item" : "items";
   if (unitCode === "pack") return qty === 1 ? "pack" : "packs";
   if (unitCode === "l") return qty === 1 ? "litre" : "litres";
-  return unitCode;
+  if (unitCode === "gal") return qty === 1 ? "gallon" : "gallons";
+  return unitShort(unitCode);
 }
 
 /** Full unit name for sentences: "millilitres", "litres", "grams", "kilograms", "items". */
@@ -106,6 +175,14 @@ export function unitNameLong(unitCode?: string): string {
       return "grams";
     case "kg":
       return "kilograms";
+    case "fl_oz":
+      return "fluid ounces";
+    case "gal":
+      return "gallons";
+    case "oz":
+      return "ounces";
+    case "lb":
+      return "pounds";
     case "pack":
       return "packs";
     default:
@@ -113,7 +190,7 @@ export function unitNameLong(unitCode?: string): string {
   }
 }
 
-const MEASURED = new Set(["ml", "l", "g", "kg"]);
+const MEASURED = new Set(["ml", "l", "g", "kg", "fl_oz", "gal", "oz", "lb"]);
 
 /** True for liquids and weights, where a pack is described as containers × size each. */
 export function isMeasured(unitCode?: string): boolean {
@@ -126,7 +203,7 @@ function fmt(n: number): string {
 
 /** "pack of 24" / "single" for counted items; "2,250 ml pack" for liquids and weights. */
 export function describePack(packSize: number, unitCode?: string): string {
-  if (isMeasured(unitCode)) return `${fmt(packSize)} ${unitCode} pack`;
+  if (isMeasured(unitCode)) return `${fmt(packSize)} ${unitShort(unitCode)} pack`;
   return packSize === 1 ? "single" : `pack of ${fmt(packSize)}`;
 }
 
@@ -167,6 +244,6 @@ export function sameBrand(a?: string | null, b?: string | null): boolean {
  */
 export function packNoun(packSize: number | null, unitCode?: string): string {
   if (packSize == null || !(packSize > 0)) return "packs";
-  if (isMeasured(unitCode)) return `${fmt(packSize)} ${unitCode} packs`;
+  if (isMeasured(unitCode)) return `${fmt(packSize)} ${unitShort(unitCode)} packs`;
   return packSize === 1 ? "singles" : `packs of ${fmt(packSize)}`;
 }

@@ -4,7 +4,8 @@
  */
 
 import nodemailer from "nodemailer";
-import { trimQty, money2, unitRateStr } from "./decimalUtil.js";
+import { trimQty, moneyText, rateText } from "./decimalUtil.js";
+import { normalizeCurrency } from "./regionalSettings.js";
 
 const APP_URL = process.env.APP_URL || "http://localhost:5173";
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
@@ -37,15 +38,15 @@ function getTransporter() {
  */
 export async function sendVerificationEmail(to, token, name = "there") {
   const verificationLink = `${APP_URL}/verify-email?token=${encodeURIComponent(token)}`;
-  const subject = "Verify your StockStay email address";
-  const text = `Hi ${name},\n\nPlease verify your email address by clicking this link:\n\n${verificationLink}\n\nThis link expires in 24 hours.\n\nIf you didn't create an account with StockStay, you can ignore this email.\n\n— StockStay`;
+  const subject = "Verify your Stock Stay email address";
+  const text = `Hi ${name},\n\nPlease verify your email address by clicking this link:\n\n${verificationLink}\n\nThis link expires in 24 hours.\n\nIf you didn't create an account with Stock Stay, you can ignore this email.\n\n— Stock Stay`;
   const html = `
     <p>Hi ${name},</p>
     <p>Please verify your email address by clicking the link below:</p>
     <p><a href="${verificationLink}">Verify my email</a></p>
     <p>This link expires in 24 hours.</p>
-    <p>If you didn't create an account with StockStay, you can ignore this email.</p>
-    <p>— StockStay</p>
+    <p>If you didn't create an account with Stock Stay, you can ignore this email.</p>
+    <p>— Stock Stay</p>
   `;
 
   // Resend (same as password reset)
@@ -129,6 +130,7 @@ function getInvoiceBranding(team) {
  */
 function buildInvoiceEmailHtml(invoice, team = null) {
   const branding = getInvoiceBranding(team);
+  const currency = normalizeCurrency(invoice.currency);
   const items =
     Array.isArray(invoice.lines) && invoice.lines.length > 0
       ? invoice.lines.map((l) => ({
@@ -143,7 +145,7 @@ function buildInvoiceEmailHtml(invoice, team = null) {
   const itemsRows = items
     .map(
       (item) =>
-        `<tr><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;">${escapeHtml(item.name)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${trimQty(item.quantity)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">$${unitRateStr(item.unitPrice)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">$${Number(item.total).toFixed(2)}</td></tr>`
+        `<tr><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;">${escapeHtml(item.name)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${trimQty(item.quantity)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${rateText(item.unitPrice, currency)}</td><td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${moneyText(item.total, currency)}</td></tr>`
     )
     .join("");
   const subtotal = Number(invoice.subtotal) ?? 0;
@@ -153,7 +155,7 @@ function buildInvoiceEmailHtml(invoice, team = null) {
   const dueStr = invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString() : "";
   const periodStr =
     invoice.billingPeriodStart && invoice.billingPeriodEnd
-      ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;">Period: ${new Date(invoice.billingPeriodStart).toLocaleDateString()} – ${new Date(invoice.billingPeriodEnd).toLocaleDateString()}</p>`
+      ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;">Billing period: ${new Date(invoice.billingPeriodStart).toLocaleDateString()} – ${new Date(invoice.billingPeriodEnd).toLocaleDateString()}</p>`
       : "";
   const notes = invoice.notes ? `<p style="margin-top:20px;color:#64748b;font-size:14px;">${escapeHtml(invoice.notes)}</p>` : "";
   const logoBlock = branding.logoUrl
@@ -186,13 +188,13 @@ function buildInvoiceEmailHtml(invoice, team = null) {
     </div>
     <div style="padding:28px;">
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
-        <thead><tr style="background:${branding.primaryColor};color:#fff;"><th style="text-align:left;padding:12px 10px;font-size:12px;font-weight:600;letter-spacing:0.02em;">Item</th><th style="text-align:right;padding:12px 10px;font-size:12px;font-weight:600;">Qty</th><th style="text-align:right;padding:12px 10px;font-size:12px;font-weight:600;">Price</th><th style="text-align:right;padding:12px 10px;font-size:12px;font-weight:600;">Total</th></tr></thead>
+        <thead><tr style="background:${branding.primaryColor};color:#fff;"><th style="text-align:left;padding:12px 10px;font-size:12px;font-weight:600;letter-spacing:0.02em;">Item</th><th style="text-align:right;padding:12px 10px;font-size:12px;font-weight:600;">Quantity</th><th style="text-align:right;padding:12px 10px;font-size:12px;font-weight:600;">Price each</th><th style="text-align:right;padding:12px 10px;font-size:12px;font-weight:600;">Total</th></tr></thead>
         <tbody>${itemsRows}</tbody>
       </table>
       <div style="text-align:right;padding-top:16px;border-top:2px solid #e2e8f0;">
-        <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>Subtotal:</strong> $${subtotal.toFixed(2)}</p>
-        <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>Tax:</strong> $${tax.toFixed(2)}</p>
-        <p style="margin:16px 0 0;font-size:1.25rem;font-weight:700;color:${branding.accentColor};">Total: $${total.toFixed(2)}</p>
+        <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>Subtotal:</strong> ${moneyText(subtotal, currency)}</p>
+        <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>Tax:</strong> ${moneyText(tax, currency)}</p>
+        <p style="margin:16px 0 0;font-size:1.25rem;font-weight:700;color:${branding.accentColor};">Total: ${moneyText(total, currency)}</p>
       </div>
       ${notes}
     </div>
@@ -229,11 +231,12 @@ export async function sendInvoiceEmail(to, clientName, invoice, team = null, pdf
   const branding = getInvoiceBranding(team);
   const subject = `Invoice ${invoice.invoiceNumber} from ${branding.companyName}`;
   const html = buildInvoiceEmailHtml(invoice, team);
+  const currency = normalizeCurrency(invoice.currency);
   const itemList =
     Array.isArray(invoice.lines) && invoice.lines.length > 0
-      ? invoice.lines.map((i) => `${i.description} x${trimQty(i.quantity)} = $${money2(i.amount)}`).join("\n")
-      : (invoice.items || []).map((i) => `${i.name} x${trimQty(i.quantity)} = $${money2(i.total)}`).join("\n");
-  const text = `Invoice ${invoice.invoiceNumber}\n\n${clientName}\nDate: ${invoice.date}\nDue: ${invoice.dueDate}\n\nItems:\n${itemList}\n\nSubtotal: $${(invoice.subtotal ?? 0).toFixed(2)}\nTax: $${(invoice.tax ?? 0).toFixed(2)}\nTotal: $${(invoice.total ?? 0).toFixed(2)}\n\n— Stock Stay`;
+      ? invoice.lines.map((i) => `${i.description} × ${trimQty(i.quantity)} = ${moneyText(i.amount, currency)}`).join("\n")
+      : (invoice.items || []).map((i) => `${i.name} × ${trimQty(i.quantity)} = ${moneyText(i.total, currency)}`).join("\n");
+  const text = `Invoice ${invoice.invoiceNumber}\n\n${clientName}\nDate: ${invoice.date}\nDue: ${invoice.dueDate}\n\nItems:\n${itemList}\n\nSubtotal: ${moneyText(invoice.subtotal ?? 0, currency)}\nTax: ${moneyText(invoice.tax ?? 0, currency)}\nTotal: ${moneyText(invoice.total ?? 0, currency)}\n\n— Stock Stay`;
 
   const attachments = [];
   if (pdfBuffer && Buffer.isBuffer(pdfBuffer)) {

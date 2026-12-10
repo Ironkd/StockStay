@@ -169,7 +169,7 @@ describe("ReportsPage", () => {
       await adjustmentRequest.promise;
     });
     expect(await within(getTransactionTable()).findByText("Adjustment")).toBeInTheDocument();
-    expect(within(getTransactionTable()).queryByText("Receipt")).not.toBeInTheDocument();
+    expect(within(getTransactionTable()).queryByText("Stock received")).not.toBeInTheDocument();
 
     await act(async () => {
       receiptRequest.resolve(receiptTransactions);
@@ -179,7 +179,7 @@ describe("ReportsPage", () => {
     await waitFor(() =>
       expect(within(getTransactionTable()).getByText("Adjustment")).toBeInTheDocument()
     );
-    expect(within(getTransactionTable()).queryByText("Receipt")).not.toBeInTheDocument();
+    expect(within(getTransactionTable()).queryByText("Stock received")).not.toBeInTheDocument();
   });
 
   it("labels the stock table in plain words with units, not 'base' quantities", async () => {
@@ -198,17 +198,34 @@ describe("ReportsPage", () => {
     apiRequestMock.mockResolvedValue([{ ...defaultThreshold, reorderPoint: "5", onHandBase: "3" }]);
 
     render(<ReportsPage />);
-    const heading = await screen.findByRole("heading", { name: /location stock on hand/i });
+    const heading = await screen.findByRole("heading", { name: /stock by location/i });
     const table = within(heading.closest("section") as HTMLElement).getByRole("table");
 
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers).toEqual(["Location", "Item", "Category", "On hand", "Reorder when below", "Status"]);
-    expect(table.textContent).not.toMatch(/base|Reorder point|Supply item/);
+    expect(headers).toEqual(["Location", "Item", "Category", "In stock", "Low-stock alert at", "Status"]);
+    expect(table.textContent).not.toMatch(/base|Reorder|On hand|Supply item/);
 
     const row = (await within(table).findByText("Paper Towels")).closest("tr") as HTMLElement;
     await waitFor(() => expect(row).toHaveTextContent("3 items"));
     expect(row).toHaveTextContent("5 items");
     expect(row).toHaveTextContent("Low stock");
+  });
+
+  it("shows plain words for why stock moved, never the raw reference type", async () => {
+    getAllTransactionsMock.mockResolvedValue([
+      createTransaction("tx-a", "replenishment_out", { referenceType: "replenishment", referenceId: "abc-123" }),
+      createTransaction("tx-b", "receipt", { referenceType: "stock_intake", referenceId: "def-456" }),
+      createTransaction("tx-c", "adjustment", { referenceType: "transfer_compensation" }),
+    ]);
+    render(<ReportsPage />);
+    const heading = await screen.findByRole("heading", { name: /recent stock transactions/i });
+    const table = within(heading.closest("section") as HTMLElement).getByRole("table");
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual(["Date", "Type", "Item", "Change", "Reference"]);
+    expect(await within(table).findAllByText("Sent to property")).not.toHaveLength(0);
+    expect(within(table).getByText("Received")).toBeInTheDocument();
+    expect(within(table).getByText("Transfer correction")).toBeInTheDocument();
+    expect(table.textContent).not.toMatch(/stock_intake|transfer_compensation|replenishment|abc-123|Qty|delta/i);
   });
 
   it("still loads under React StrictMode (dev double-mount), instead of staying on 'Loading…'", async () => {
@@ -220,7 +237,7 @@ describe("ReportsPage", () => {
     );
     const heading = await screen.findByRole("heading", { name: /recent stock transactions/i });
     const table = within(heading.closest("section") as HTMLElement).getByRole("table");
-    expect(await within(table).findByText("Receipt")).toBeInTheDocument();
-    expect(screen.queryByText("Loading location stock…")).not.toBeInTheDocument();
+    expect(await within(table).findByText("Stock received")).toBeInTheDocument();
+    expect(screen.queryByText("Loading stock levels…")).not.toBeInTheDocument();
   });
 });

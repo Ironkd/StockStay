@@ -29,7 +29,7 @@ import { isCategoryVisible } from "../../utils/stockLocationVisibility";
 import { packLabel, unitWord } from "../../utils/units";
 import { formatCurrency, formatQty } from "../../utils/format";
 
-export const UNCATEGORIZED_LABEL = "Uncategorized Items";
+export const UNCATEGORIZED_LABEL = "Uncategorized items";
 
 type ItemRowData = {
   item: SupplyItem;
@@ -269,7 +269,7 @@ export const LocationStockView: React.FC<Props> = ({
           {only
             ? `${formatQty(r.packs)} × ${packLabel(only, r.unitCode)}`
             : `${r.skus.length} packs`}
-          {r.reorderPoint > 0 ? ` · reorder at ${formatQty(r.reorderPoint)}` : ""}
+          {r.reorderPoint > 0 ? ` · low below ${formatQty(r.reorderPoint)}` : ""}
         </small>
       </>
     );
@@ -310,7 +310,7 @@ export const LocationStockView: React.FC<Props> = ({
             items={[
               { label: "Activity", onSelect: () => setActivity({}) },
               ...(canWrite
-                ? [{ label: "Edit stock location", onSelect: () => setEditingLocation(location) }]
+                ? [{ label: "Edit storage location", onSelect: () => setEditingLocation(location) }]
                 : []),
             ]}
           />
@@ -336,7 +336,7 @@ export const LocationStockView: React.FC<Props> = ({
           <section className="panel">
             <EmptyState
               title="Let’s stock this location"
-              body="Start with a ready-made list of common items, then enter what you have on hand. You can also add your own items."
+              body="Start with a ready-made list of common items, then enter how many you have. You can also add your own items."
               primaryLabel={canWrite ? "Start with common items" : undefined}
               onPrimary={canWrite ? () => setShowCommon(true) : undefined}
               secondaryLabel={canWrite ? "Add an item" : undefined}
@@ -348,7 +348,7 @@ export const LocationStockView: React.FC<Props> = ({
             <EmptyState
               title="No visible stock"
               body="Nothing matches this location’s category filters."
-              primaryLabel={canWrite ? "Edit stock location" : undefined}
+              primaryLabel={canWrite ? "Edit storage location" : undefined}
               onPrimary={canWrite ? () => setEditingLocation(location) : undefined}
             />
           </section>
@@ -431,7 +431,11 @@ export const LocationStockView: React.FC<Props> = ({
                             >
                               <Icon name="chevron-right" size={16} />
                               <span className="stock-item-name">{r.item.name}</span>
-                              {r.isLow ? <Badge tone="warning">Low</Badge> : null}
+                              {r.isLow ? (
+                                <span title="Running low: you have fewer than your low-stock alert level">
+                                  <Badge tone="warning">Low</Badge>
+                                </span>
+                              ) : null}
                             </button>
                             <div className="stock-item-qty">{renderQty(r)}</div>
                             <div className="stock-item-actions">
@@ -485,11 +489,16 @@ export const LocationStockView: React.FC<Props> = ({
                                   {canWrite ? " Use Receive to add some." : ""}
                                 </p>
                               ) : (
+                                <>
+                                <p className="stock-form-note">
+                                  A pack is how this item is purchased: a brand and a size, for example “Kirkland · pack
+                                  of 40”.
+                                </p>
                                 <table className="inventory-table">
                                   <thead>
                                     <tr>
                                       <th>Pack</th>
-                                      <th>On hand</th>
+                                      <th>In stock</th>
                                       <th>Price per pack</th>
                                       <th></th>
                                     </tr>
@@ -548,6 +557,7 @@ export const LocationStockView: React.FC<Props> = ({
                                     })}
                                   </tbody>
                                 </table>
+                                </>
                               )}
                             </div>
                           ) : null}

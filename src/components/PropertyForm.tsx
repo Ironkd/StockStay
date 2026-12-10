@@ -105,7 +105,7 @@ export const PropertyForm: React.FC<Props> = ({
     const markupRaw = values.markupPercentage;
     const markup = markupRaw === "" || markupRaw == null ? null : Number(markupRaw);
     if (markup != null && !Number.isFinite(markup)) {
-      alert("Markup must be a number.");
+      alert("Enter the markup as a number, e.g. 15.");
       return;
     }
 
@@ -193,7 +193,7 @@ export const PropertyForm: React.FC<Props> = ({
                 handleChange(e);
               }}
             >
-              <option value="">None (needed to replenish)</option>
+              <option value="">None (needed before you can send stock)</option>
               <option value="__new__">Create new client…</option>
               {clients.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -204,7 +204,10 @@ export const PropertyForm: React.FC<Props> = ({
           )}
         </FormField>
 
-        <FormField label="Markup % override">
+        <FormField
+          label="Markup for this property"
+          help="Percentage added to what you paid when billing the client. Leave blank to use the client’s standard markup."
+        >
           {(inputProps) => (
             <input
               {...inputProps}
@@ -213,7 +216,7 @@ export const PropertyForm: React.FC<Props> = ({
               step="any"
               value={values.markupPercentage ?? ""}
               onChange={handleChange}
-              placeholder="Use client default if blank"
+              placeholder="Client’s standard markup"
             />
           )}
         </FormField>
@@ -244,7 +247,10 @@ export const PropertyForm: React.FC<Props> = ({
               />
             )}
           </FormField>
-          <FormField label="Default markup %">
+          <FormField
+            label="Standard markup %"
+            help="Percentage added to what you paid when billing the client."
+          >
             {(inputProps) => (
               <input
                 {...inputProps}
@@ -260,9 +266,9 @@ export const PropertyForm: React.FC<Props> = ({
 
       {!initialValues && stockLocations.length > 0 && (
         <fieldset className="property-form-linked-locations">
-          <legend className="property-form-section-title">Link stock locations</legend>
+          <legend className="property-form-section-title">Connect storage locations</legend>
           <p className="property-form-section-copy">
-            Defaults to Central supply so you can replenish without a separate link step.
+            We’ll connect this to Central supply so you can start sending stock right away.
           </p>
           <div className="property-form-location-list">
             {stockLocations.map((loc) => (

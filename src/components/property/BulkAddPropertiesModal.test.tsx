@@ -50,7 +50,7 @@ describe("BulkAddPropertiesModal", () => {
     await user.type(screen.getByLabelText("Property name, row 1"), "Cabin 1");
     await user.type(screen.getByLabelText("Address, row 1"), "1 Lake Rd");
     await user.selectOptions(screen.getByLabelText("Billing client, row 1"), "c1");
-    await user.type(screen.getByLabelText("Markup percent, row 1"), "12.5");
+    await user.type(screen.getByLabelText("Markup for this property, row 1"), "12.5");
     await user.type(screen.getByLabelText("Property name, row 2"), "Cabin 2");
     await user.click(screen.getByRole("button", { name: "Add 2 properties" }));
 

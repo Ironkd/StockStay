@@ -49,13 +49,23 @@ function isBlank(value) {
   return value === null || value === undefined || value === "";
 }
 
+// Plain-language names for the numeric fields (shown to users in error messages).
+const FIELD_LABELS = {
+  defaultReorderPoint: "The low-stock alert",
+  defaultReorderQuantity: "The usual order amount",
+  packSize: "Pack size",
+  purchasePrice: "Price",
+  quantity: "Quantity",
+  quantityDelta: "Quantity",
+};
+
 function parseDecimalInput(value, fieldName) {
   if (value === null || value === undefined || value === "") {
-    return { error: `${fieldName} is required` };
+    return { error: `${FIELD_LABELS[fieldName] || "That value"} is required.` };
   }
   const n = Number(value);
   if (!Number.isFinite(n)) {
-    return { error: `${fieldName} must be a number` };
+    return { error: `${FIELD_LABELS[fieldName] || "That value"} must be a number.` };
   }
   return { value: n };
 }
@@ -80,7 +90,7 @@ app.get("/api/units-of-measure", authenticateToken, requireCatalogueRead, async 
     res.json(units);
   } catch (error) {
     console.error("Error fetching units of measure:", error);
-    res.status(500).json({ message: "Error fetching units of measure" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -94,7 +104,7 @@ app.get("/api/stock-locations", authenticateToken, requireCatalogueRead, async (
     res.json(locations);
   } catch (error) {
     console.error("Error fetching stock locations:", error);
-    res.status(500).json({ message: "Error fetching stock locations" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -102,11 +112,11 @@ app.post("/api/stock-locations", authenticateToken, requireCatalogueWrite, async
   try {
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     if (!name) {
-      return res.status(400).json({ message: "Stock location name is required." });
+      return res.status(400).json({ message: "Give this location a name." });
     }
     const ctx = await ensureMembershipContext(req.user.id);
     if (!ctx?.organization) {
-      return res.status(404).json({ message: "Organization not found." });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const currentCount = await stockLocationOps.countActiveByTeam(req.currentUser.teamId);
     const check = canCreateResource(ctx.organization, "stockLocations", currentCount);
@@ -125,10 +135,10 @@ app.post("/api/stock-locations", authenticateToken, requireCatalogueWrite, async
     res.status(201).json(location);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A stock location with this name already exists." });
+      return res.status(409).json({ message: "You already have a location with this name." });
     }
     console.error("Error creating stock location:", error);
-    res.status(500).json({ message: "Error creating stock location" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -136,12 +146,12 @@ app.get("/api/stock-locations/:id", authenticateToken, requireCatalogueRead, asy
   try {
     const location = await stockLocationOps.findById(req.params.id);
     if (!location || location.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Stock location not found." });
+      return res.status(404).json({ message: "We couldn't find that location." });
     }
     res.json(location);
   } catch (error) {
     console.error("Error fetching stock location:", error);
-    res.status(500).json({ message: "Error fetching stock location" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -149,7 +159,7 @@ app.patch("/api/stock-locations/:id", authenticateToken, requireCatalogueWrite, 
   try {
     const existing = await stockLocationOps.findById(req.params.id);
     if (!existing || existing.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Stock location not found." });
+      return res.status(404).json({ message: "We couldn't find that location." });
     }
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) {
@@ -170,7 +180,7 @@ app.patch("/api/stock-locations/:id", authenticateToken, requireCatalogueWrite, 
       } else if (Array.isArray(req.body.visibleCategories)) {
         updates.visibleCategories = req.body.visibleCategories;
       } else {
-        return res.status(400).json({ message: "visibleCategories must be an array or null." });
+        return res.status(400).json({ message: "Choose which categories to show, or show them all." });
       }
     }
     if (req.body?.showUncategorized !== undefined) {
@@ -182,16 +192,16 @@ app.patch("/api/stock-locations/:id", authenticateToken, requireCatalogueWrite, 
       updates.archivedAt = null;
     }
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ message: "No valid updates provided." });
+      return res.status(400).json({ message: "There are no changes to save." });
     }
     const updated = await stockLocationOps.update(existing.id, updates);
     res.json(updated);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A stock location with this name already exists." });
+      return res.status(409).json({ message: "You already have a location with this name." });
     }
     console.error("Error updating stock location:", error);
-    res.status(500).json({ message: "Error updating stock location" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -199,28 +209,28 @@ app.post("/api/stock-locations/:id/properties", authenticateToken, requireCatalo
   try {
     const location = await stockLocationOps.findById(req.params.id);
     if (!location || location.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Stock location not found." });
+      return res.status(404).json({ message: "We couldn't find that location." });
     }
     const propertyId = typeof req.body?.propertyId === "string" ? req.body.propertyId : "";
     if (!propertyId) {
-      return res.status(400).json({ message: "propertyId is required." });
+      return res.status(400).json({ message: "Choose a property." });
     }
     const teamProperties = await propertyOps.findAllByTeam(req.currentUser.teamId);
     const property = teamProperties.find((p) => p.id === propertyId);
     if (!property) {
-      return res.status(400).json({ message: "Property must belong to the same team." });
+      return res.status(400).json({ message: "We couldn't find that property." });
     }
     if (property.archivedAt) {
-      return res.status(409).json({ message: "Archived properties cannot be changed.", code: "PROPERTY_ARCHIVED" });
+      return res.status(409).json({ message: "Archived properties can't be changed.", code: "PROPERTY_ARCHIVED" });
     }
     const link = await stockLocationOps.linkProperty(location.id, propertyId);
     res.status(201).json(link);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "Property is already linked to this stock location." });
+      return res.status(409).json({ message: "This property is already connected to that location." });
     }
     console.error("Error linking property to stock location:", error);
-    res.status(500).json({ message: "Error linking property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -228,21 +238,21 @@ app.delete("/api/stock-locations/:id/properties/:propertyId", authenticateToken,
   try {
     const location = await stockLocationOps.findById(req.params.id);
     if (!location || location.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Stock location not found." });
+      return res.status(404).json({ message: "We couldn't find that location." });
     }
     const teamProperties = await propertyOps.findAllByTeam(req.currentUser.teamId);
     const property = teamProperties.find((p) => p.id === req.params.propertyId);
     if (!property) {
-      return res.status(404).json({ message: "Property not found." });
+      return res.status(404).json({ message: "We couldn't find that property." });
     }
     if (property.archivedAt) {
-      return res.status(409).json({ message: "Archived properties cannot be changed.", code: "PROPERTY_ARCHIVED" });
+      return res.status(409).json({ message: "Archived properties can't be changed.", code: "PROPERTY_ARCHIVED" });
     }
     await stockLocationOps.unlinkProperty(location.id, req.params.propertyId);
-    res.json({ message: "Property unlinked" });
+    res.json({ message: "Property disconnected." });
   } catch (error) {
     console.error("Error unlinking property from stock location:", error);
-    res.status(500).json({ message: "Error unlinking property" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -253,7 +263,7 @@ app.get("/api/supply-items", authenticateToken, requireCatalogueRead, async (req
     res.json(items);
   } catch (error) {
     console.error("Error fetching supply items:", error);
-    res.status(500).json({ message: "Error fetching supply items" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -261,19 +271,19 @@ app.post("/api/supply-items", authenticateToken, requireCatalogueWrite, async (r
   try {
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     if (!name) {
-      return res.status(400).json({ message: "Supply item name is required." });
+      return res.status(400).json({ message: "Give this item a name." });
     }
     const baseUnitId = typeof req.body?.baseUnitId === "string" ? req.body.baseUnitId : "";
     if (!baseUnitId) {
-      return res.status(400).json({ message: "baseUnitId is required." });
+      return res.status(400).json({ message: "Choose how this item is counted." });
     }
     const unit = await unitOfMeasureOps.findById(baseUnitId);
     if (!unit) {
-      return res.status(400).json({ message: "Invalid baseUnitId." });
+      return res.status(400).json({ message: "Choose how this item is counted." });
     }
     const ctx = await ensureMembershipContext(req.user.id);
     if (!ctx?.organization) {
-      return res.status(404).json({ message: "Organization not found." });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const currentCount = await supplyItemOps.countActiveByTeam(req.currentUser.teamId);
     const check = canCreateResource(ctx.organization, "supplyItems", currentCount);
@@ -288,7 +298,7 @@ app.post("/api/supply-items", authenticateToken, requireCatalogueWrite, async (r
     );
     if (reorderQty.error) return res.status(400).json({ message: reorderQty.error });
     if (reorderPoint.value < 0 || reorderQty.value < 0) {
-      return res.status(400).json({ message: "Reorder defaults cannot be negative." });
+      return res.status(400).json({ message: "The low-stock alert and usual order amount can't be negative." });
     }
     const item = await supplyItemOps.create({
       teamId: req.currentUser.teamId,
@@ -301,10 +311,10 @@ app.post("/api/supply-items", authenticateToken, requireCatalogueWrite, async (r
     res.status(201).json(item);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A supply item with this name already exists." });
+      return res.status(409).json({ message: "You already have an item with this name." });
     }
     console.error("Error creating supply item:", error);
-    res.status(500).json({ message: "Error creating supply item" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -329,7 +339,7 @@ app.post("/api/supply-items/bulk", authenticateToken, requireCatalogueWrite, asy
         return res.status(400).json({ message: "Every item needs a name." });
       }
       if (typeof raw?.baseUnitId !== "string" || !unitIds.has(raw.baseUnitId)) {
-        return res.status(400).json({ message: `Invalid unit for ${name}.` });
+        return res.status(400).json({ message: `Choose how ${name} is counted.` });
       }
       if (taken.has(name.toLowerCase())) {
         skipped.push({ name, reason: "exists" });
@@ -341,7 +351,7 @@ app.post("/api/supply-items/bulk", authenticateToken, requireCatalogueWrite, asy
     if (toCreate.length > 0) {
       const ctx = await ensureMembershipContext(req.user.id);
       if (!ctx?.organization) {
-        return res.status(404).json({ message: "Organization not found." });
+        return res.status(404).json({ message: "We couldn't find your account." });
       }
       const currentCount = await supplyItemOps.countActiveByTeam(teamId);
       // canCreateResource(count) allows one more; N more fit iff count + N - 1 is allowed.
@@ -352,8 +362,8 @@ app.post("/api/supply-items/bulk", authenticateToken, requireCatalogueWrite, asy
           ...toPlanLimitResponse(
             { ...check, used: currentCount },
             remaining === 0
-              ? `Supply items limit reached (${currentCount}/${check.max}). Upgrade your plan to add more.`
-              : `Your plan has room for ${remaining} more supply item${remaining === 1 ? "" : "s"}, but you selected ${toCreate.length}. Deselect some or upgrade your plan.`
+              ? `You've reached your plan's limit of ${check.max} item types. Upgrade to add more.`
+              : `Your plan has room for ${remaining} more item type${remaining === 1 ? "" : "s"}, but you selected ${toCreate.length}. Deselect some or upgrade your plan.`
           ),
           remaining,
         });
@@ -377,7 +387,7 @@ app.post("/api/supply-items/bulk", authenticateToken, requireCatalogueWrite, asy
       return res.status(409).json({ message: "One of these items already exists." });
     }
     console.error("Error bulk creating supply items:", error);
-    res.status(500).json({ message: "Error creating supply items" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -385,12 +395,12 @@ app.get("/api/supply-items/:id", authenticateToken, requireCatalogueRead, async 
   try {
     const item = await supplyItemOps.findById(req.params.id);
     if (!item || item.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Supply item not found." });
+      return res.status(404).json({ message: "We couldn't find that item." });
     }
     res.json(item);
   } catch (error) {
     console.error("Error fetching supply item:", error);
-    res.status(500).json({ message: "Error fetching supply item" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -398,7 +408,7 @@ app.patch("/api/supply-items/:id", authenticateToken, requireCatalogueWrite, asy
   try {
     const existing = await supplyItemOps.findById(req.params.id);
     if (!existing || existing.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Supply item not found." });
+      return res.status(404).json({ message: "We couldn't find that item." });
     }
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) {
@@ -410,7 +420,7 @@ app.patch("/api/supply-items/:id", authenticateToken, requireCatalogueWrite, asy
     if (typeof req.body?.baseUnitId === "string" && req.body.baseUnitId) {
       const unit = await unitOfMeasureOps.findById(req.body.baseUnitId);
       if (!unit) {
-        return res.status(400).json({ message: "Invalid baseUnitId." });
+        return res.status(400).json({ message: "Choose how this item is counted." });
       }
       updates.baseUnitId = req.body.baseUnitId;
     }
@@ -418,7 +428,7 @@ app.patch("/api/supply-items/:id", authenticateToken, requireCatalogueWrite, asy
       const parsed = parseDecimalInput(req.body.defaultReorderPoint, "defaultReorderPoint");
       if (parsed.error) return res.status(400).json({ message: parsed.error });
       if (parsed.value < 0) {
-        return res.status(400).json({ message: "defaultReorderPoint cannot be negative." });
+        return res.status(400).json({ message: "The low-stock alert can't be negative." });
       }
       updates.defaultReorderPoint = parsed.value;
     }
@@ -426,7 +436,7 @@ app.patch("/api/supply-items/:id", authenticateToken, requireCatalogueWrite, asy
       const parsed = parseDecimalInput(req.body.defaultReorderQuantity, "defaultReorderQuantity");
       if (parsed.error) return res.status(400).json({ message: parsed.error });
       if (parsed.value < 0) {
-        return res.status(400).json({ message: "defaultReorderQuantity cannot be negative." });
+        return res.status(400).json({ message: "The usual order amount can't be negative." });
       }
       updates.defaultReorderQuantity = parsed.value;
     }
@@ -436,16 +446,16 @@ app.patch("/api/supply-items/:id", authenticateToken, requireCatalogueWrite, asy
       updates.archivedAt = null;
     }
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ message: "No valid updates provided." });
+      return res.status(400).json({ message: "There are no changes to save." });
     }
     const updated = await supplyItemOps.update(existing.id, updates);
     res.json(updated);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A supply item with this name already exists." });
+      return res.status(409).json({ message: "You already have an item with this name." });
     }
     console.error("Error updating supply item:", error);
-    res.status(500).json({ message: "Error updating supply item" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -464,7 +474,7 @@ app.get("/api/skus", authenticateToken, requireCatalogueRead, async (req, res) =
     res.json(skus);
   } catch (error) {
     console.error("Error fetching SKUs:", error);
-    res.status(500).json({ message: "Error fetching packs" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -474,15 +484,15 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     const brand = normalizeBrand(req.body?.brand);
     const supplyItemId = typeof req.body?.supplyItemId === "string" ? req.body.supplyItemId : "";
     if (!supplyItemId) {
-      return res.status(400).json({ message: "supplyItemId is required." });
+      return res.status(400).json({ message: "Choose an item." });
     }
     const supplyItem = await supplyItemOps.findById(supplyItemId);
     if (!supplyItem || supplyItem.teamId !== req.currentUser.teamId || supplyItem.archivedAt) {
-      return res.status(400).json({ message: "Invalid or archived supply item." });
+      return res.status(400).json({ message: "That item isn't available." });
     }
     const ctx = await ensureMembershipContext(req.user.id);
     if (!ctx?.organization) {
-      return res.status(404).json({ message: "Organization not found." });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const skuCount = await skuOps.countActiveByTeam(req.currentUser.teamId);
     const skuCheck = canCreateResource(ctx.organization, "skus", skuCount);
@@ -496,7 +506,7 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     const packSize = parseDecimalInput(req.body?.packSize, "packSize");
     if (packSize.error) return res.status(400).json({ message: packSize.error });
     if (!(packSize.value > 0)) {
-      return res.status(400).json({ message: "packSize must be greater than zero." });
+      return res.status(400).json({ message: "Enter how many are in each pack." });
     }
     // A pack is item + brand + pack size; refuse a duplicate so stock isn't split by accident.
     const siblings = await skuOps.findAllByTeam(req.currentUser.teamId, { supplyItemId });
@@ -520,7 +530,7 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
       const parsed = parseDecimalInput(req.body.purchasePrice, "purchasePrice");
       if (parsed.error) return res.status(400).json({ message: parsed.error });
       if (parsed.value < 0) {
-        return res.status(400).json({ message: "purchasePrice cannot be negative." });
+        return res.status(400).json({ message: "Price can't be negative." });
       }
       purchasePrice = parsed.value;
     }
@@ -531,7 +541,7 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     if (stockLocationId) {
       const location = await stockLocationOps.findById(stockLocationId);
       if (!location || location.teamId !== req.currentUser.teamId || location.archivedAt) {
-        return res.status(400).json({ message: "Invalid or archived stock location." });
+        return res.status(400).json({ message: "That location isn't available." });
       }
     }
     const sku = await skuOps.create({
@@ -553,10 +563,10 @@ app.post("/api/skus", authenticateToken, requireCatalogueWrite, async (req, res)
     res.status(201).json(sku);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A pack with this name already exists." });
+      return res.status(409).json({ message: "You already have a pack with this name." });
     }
     console.error("Error creating SKU:", error);
-    res.status(500).json({ message: "Error creating pack" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -564,12 +574,12 @@ app.get("/api/skus/:id", authenticateToken, requireCatalogueRead, async (req, re
   try {
     const sku = await skuOps.findById(req.params.id);
     if (!sku || sku.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Pack not found." });
+      return res.status(404).json({ message: "We couldn't find that pack." });
     }
     res.json(sku);
   } catch (error) {
     console.error("Error fetching SKU:", error);
-    res.status(500).json({ message: "Error fetching pack" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -577,7 +587,7 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
   try {
     const existing = await skuOps.findById(req.params.id);
     if (!existing || existing.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Pack not found." });
+      return res.status(404).json({ message: "We couldn't find that pack." });
     }
     const updates = {};
     if (typeof req.body?.name === "string" && req.body.name.trim()) {
@@ -601,7 +611,7 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
       const parsed = parseDecimalInput(req.body.packSize, "packSize");
       if (parsed.error) return res.status(400).json({ message: parsed.error });
       if (!(parsed.value > 0)) {
-        return res.status(400).json({ message: "packSize must be greater than zero." });
+        return res.status(400).json({ message: "Enter how many are in each pack." });
       }
       updates.packSize = parsed.value;
       nextPackSize = parsed.value;
@@ -616,7 +626,7 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
         const parsed = parseDecimalInput(req.body.purchasePrice, "purchasePrice");
         if (parsed.error) return res.status(400).json({ message: parsed.error });
         if (parsed.value < 0) {
-          return res.status(400).json({ message: "purchasePrice cannot be negative." });
+          return res.status(400).json({ message: "Price can't be negative." });
         }
         updates.purchasePrice = parsed.value;
         nextPurchasePrice = parsed.value;
@@ -668,16 +678,16 @@ app.patch("/api/skus/:id", authenticateToken, requireCatalogueWrite, async (req,
       }
     }
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ message: "No valid updates provided." });
+      return res.status(400).json({ message: "There are no changes to save." });
     }
     const updated = await skuOps.update(existing.id, updates);
     res.json(updated);
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      return res.status(409).json({ message: "A pack with this name already exists." });
+      return res.status(409).json({ message: "You already have a pack with this name." });
     }
     console.error("Error updating SKU:", error);
-    res.status(500).json({ message: "Error updating pack" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -685,18 +695,18 @@ app.post("/api/skus/:id/stock-locations/:locationId", authenticateToken, require
   try {
     const sku = await skuOps.findById(req.params.id);
     if (!sku || sku.teamId !== req.currentUser.teamId) {
-      return res.status(404).json({ message: "Pack not found." });
+      return res.status(404).json({ message: "We couldn't find that pack." });
     }
     const location = await stockLocationOps.findById(req.params.locationId);
     if (!location || location.teamId !== req.currentUser.teamId || location.archivedAt) {
-      return res.status(400).json({ message: "Invalid or archived stock location." });
+      return res.status(400).json({ message: "That location isn't available." });
     }
     await skuOps.ensureStockOnHand(sku.id, location.id);
     const updated = await skuOps.findById(sku.id, { stockLocationId: location.id });
     res.status(201).json(updated);
   } catch (error) {
     console.error("Error stocking SKU at location:", error);
-    res.status(500).json({ message: "Error stocking pack at location" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -705,19 +715,19 @@ app.post("/api/skus/:id/receive", authenticateToken, requireCatalogueWrite, asyn
     const stockLocationId =
       typeof req.body?.stockLocationId === "string" ? req.body.stockLocationId.trim() : "";
     if (!stockLocationId) {
-      return res.status(400).json({ message: "stockLocationId is required." });
+      return res.status(400).json({ message: "Choose a storage location." });
     }
     const qty = parseDecimalInput(req.body?.quantity, "quantity");
     if (qty.error) return res.status(400).json({ message: qty.error });
     if (!(qty.value > 0)) {
-      return res.status(400).json({ message: "quantity must be greater than zero." });
+      return res.status(400).json({ message: "Enter a quantity greater than zero." });
     }
     let purchasePrice = req.body?.purchasePrice;
     if (purchasePrice !== undefined && purchasePrice !== null && purchasePrice !== "") {
       const parsed = parseDecimalInput(purchasePrice, "purchasePrice");
       if (parsed.error) return res.status(400).json({ message: parsed.error });
       if (parsed.value < 0) {
-        return res.status(400).json({ message: "purchasePrice cannot be negative." });
+        return res.status(400).json({ message: "Price can't be negative." });
       }
       purchasePrice = parsed.value;
     } else {
@@ -742,7 +752,7 @@ app.post("/api/skus/:id/receive", authenticateToken, requireCatalogueWrite, asyn
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error receiving stock:", error);
-    res.status(500).json({ message: "Error receiving stock" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -751,7 +761,7 @@ app.post("/api/stock-intake", authenticateToken, requireCatalogueWrite, async (r
     const stockLocationId =
       typeof req.body?.stockLocationId === "string" ? req.body.stockLocationId.trim() : "";
     if (!stockLocationId) {
-      return res.status(400).json({ message: "stockLocationId is required." });
+      return res.status(400).json({ message: "Choose a storage location." });
     }
     const teamId = req.currentUser.teamId;
     const result = await receiveStockBatch({
@@ -791,7 +801,7 @@ app.post("/api/stock-intake", authenticateToken, requireCatalogueWrite, async (r
     }
     if (mapStockDomainError(res, error)) return;
     console.error("Error receiving stock batch:", error);
-    res.status(500).json({ message: "Error receiving stock" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -800,12 +810,12 @@ app.post("/api/skus/:id/adjust", authenticateToken, requireCatalogueWrite, async
     const stockLocationId =
       typeof req.body?.stockLocationId === "string" ? req.body.stockLocationId.trim() : "";
     if (!stockLocationId) {
-      return res.status(400).json({ message: "stockLocationId is required." });
+      return res.status(400).json({ message: "Choose a storage location." });
     }
     const delta = parseDecimalInput(req.body?.quantityDelta, "quantityDelta");
     if (delta.error) return res.status(400).json({ message: delta.error });
     if (delta.value === 0) {
-      return res.status(400).json({ message: "quantityDelta cannot be zero." });
+      return res.status(400).json({ message: "Enter a quantity other than zero." });
     }
     const result = await adjustStockOnHand({
       teamId: req.currentUser.teamId,
@@ -820,7 +830,7 @@ app.post("/api/skus/:id/adjust", authenticateToken, requireCatalogueWrite, async
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error adjusting stock:", error);
-    res.status(500).json({ message: "Error adjusting stock" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -835,13 +845,13 @@ app.get(
         req.params.locationId
       );
       if (rows == null) {
-        return res.status(404).json({ message: "Stock location not found" });
+        return res.status(404).json({ message: "We couldn't find that location." });
       }
       res.json(rows);
     } catch (error) {
       if (mapStockDomainError(res, error)) return;
       console.error("Error fetching supply thresholds:", error);
-      res.status(500).json({ message: "Error fetching supply thresholds" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -854,7 +864,7 @@ app.put(
     try {
       const { supplyItemId, reorderPoint, reorderQuantity } = req.body || {};
       if (!supplyItemId) {
-        return res.status(400).json({ message: "supplyItemId is required." });
+        return res.status(400).json({ message: "Choose an item." });
       }
       const row = await locationSupplyThresholdOps.upsert(
         req.currentUser.teamId,
@@ -866,7 +876,7 @@ app.put(
     } catch (error) {
       if (mapStockDomainError(res, error)) return;
       console.error("Error upserting supply threshold:", error);
-      res.status(500).json({ message: "Error updating supply threshold" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -878,7 +888,7 @@ app.get("/api/location-low-stock", authenticateToken, requireCatalogueRead, asyn
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error fetching location low stock:", error);
-    res.status(500).json({ message: "Error fetching location low stock" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -893,7 +903,7 @@ app.get(
     } catch (error) {
       if (mapStockDomainError(res, error)) return;
       console.error("Error fetching team supply thresholds:", error);
-      res.status(500).json({ message: "Error fetching team supply thresholds" });
+      res.status(500).json({ message: "Something went wrong. Please try again." });
     }
   }
 );
@@ -917,7 +927,7 @@ app.get("/api/stock-transactions", authenticateToken, requireCatalogueRead, asyn
   } catch (error) {
     if (mapStockDomainError(res, error)) return;
     console.error("Error fetching stock transactions:", error);
-    res.status(500).json({ message: "Error fetching stock transactions" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 }

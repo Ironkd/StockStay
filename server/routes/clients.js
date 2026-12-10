@@ -32,7 +32,7 @@ app.get("/api/clients", authenticateToken, async (req, res) => {
     res.json(clients);
   } catch (error) {
     console.error("Error fetching clients:", error);
-    res.status(500).json({ message: "Error fetching clients" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -55,7 +55,7 @@ app.get("/api/clients/:id", authenticateToken, async (req, res) => {
     res.json(client);
   } catch (error) {
     console.error("Error fetching client:", error);
-    res.status(500).json({ message: "Error fetching client" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -67,13 +67,13 @@ app.post("/api/clients", authenticateToken, requireWriteAccess, async (req, res)
       return res.status(403).json({ message: "You do not have access to Clients." });
     }
     if (!currentUser?.teamId) {
-      return res.status(403).json({ message: "You must belong to a team to create clients." });
+      return res.status(403).json({ message: "Your account isn't part of a team yet." });
     }
     const newClient = await clientOps.create({ ...req.body, teamId: currentUser.teamId });
     res.status(201).json(newClient);
   } catch (error) {
     console.error("Error creating client:", error);
-    res.status(500).json({ message: "Error creating client" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -97,7 +97,7 @@ app.put("/api/clients/:id", authenticateToken, requireWriteAccess, async (req, r
     res.json(updatedClient);
   } catch (error) {
     console.error("Error updating client:", error);
-    res.status(500).json({ message: "Error updating client" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -128,7 +128,7 @@ app.delete("/api/clients/:id", authenticateToken, requireWriteAccess, async (req
     res.json({ message: "Client deleted successfully" });
   } catch (error) {
     console.error("Error deleting client:", error);
-    res.status(500).json({ message: "Error deleting client" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 }

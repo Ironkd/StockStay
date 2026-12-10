@@ -33,9 +33,12 @@ export class ReplenishmentError extends Error {
   }
 }
 
+// Plain-language names for the fields that can fail number parsing (shown to users).
+const FIELD_LABELS = { baseQty: "Quantity", value: "That value" };
+
 function toDecimal(value, field = "value") {
   try {
-    return decToDecimal(value, field);
+    return decToDecimal(value, FIELD_LABELS[field] || field);
   } catch (err) {
     throw new ReplenishmentError(err.message, err.code || "VALIDATION");
   }
@@ -44,7 +47,7 @@ function toDecimal(value, field = "value") {
 function assertPositiveBaseQty(value) {
   const d = toDecimal(value, "baseQty");
   if (!d.gt(0)) {
-    throw new ReplenishmentError("baseQty must be greater than zero", "VALIDATION");
+    throw new ReplenishmentError("Enter a quantity greater than zero.", "VALIDATION");
   }
   return d;
 }
@@ -179,13 +182,13 @@ async function loadPropertyWithClient(teamId, propertyId, label = "Property") {
     include: { client: true },
   });
   if (!property) {
-    throw new ReplenishmentError(`${label} not found`, "NOT_FOUND");
+    throw new ReplenishmentError(`We couldn't find the ${label.toLowerCase()}.`, "NOT_FOUND");
   }
   if (property.archivedAt) {
-    throw new ReplenishmentError(`${label} is archived and cannot be changed.`, "PROPERTY_ARCHIVED");
+    throw new ReplenishmentError(`The ${label.toLowerCase()} is archived, so it can't be changed.`, "PROPERTY_ARCHIVED");
   }
   if (!property.clientId || !property.client) {
-    throw new ReplenishmentError(`${label} must have a billing client.`, "NO_CLIENT");
+    throw new ReplenishmentError(`The ${label.toLowerCase()} needs a client before it can be billed.`, "NO_CLIENT");
   }
   return property;
 }
@@ -198,7 +201,7 @@ async function assertLocationLinked(stockLocationId, propertyId) {
   });
   if (!link) {
     throw new ReplenishmentError(
-      "Property is not linked to this stock location. Link them before replenishing.",
+      "This property isn't connected to that location yet. Connect it in the property's Settings.",
       "NOT_LINKED"
     );
   }
@@ -341,7 +344,7 @@ function allocateAcrossLines(openLines, qty) {
   }
   if (left.gt(0)) {
     throw new InsufficientStockError(
-      "Insufficient unreverted replenishment at source property",
+      "That property doesn't have that many to move or return.",
       {
         available: qtyStr(qty.sub(left)),
         requested: qtyStr(qty),
@@ -363,7 +366,7 @@ export async function createReplenishment({
   transferGroupId = null,
 }) {
   if (!Array.isArray(lines) || lines.length === 0) {
-    throw new ReplenishmentError("At least one line is required", "VALIDATION");
+    throw new ReplenishmentError("Choose at least one item to send.", "VALIDATION");
   }
 
   const property = await loadPropertyWithClient(teamId, propertyId);
@@ -372,7 +375,7 @@ export async function createReplenishment({
     where: { id: stockLocationId, teamId, archivedAt: null },
   });
   if (!location) {
-    throw new ReplenishmentError("Stock location not found", "NOT_FOUND");
+    throw new ReplenishmentError("We couldn't find that location.", "NOT_FOUND");
   }
 
   await assertLocationLinked(stockLocationId, propertyId);
@@ -444,13 +447,13 @@ export async function createReturn({
     },
   });
   if (!original || original.replenishment.teamId !== teamId) {
-    throw new ReplenishmentError("Replenishment line not found", "NOT_FOUND");
+    throw new ReplenishmentError("We couldn't find that item.", "NOT_FOUND");
   }
   if (original.reversesLineId) {
-    throw new ReplenishmentError("Cannot reverse a credit line", "VALIDATION");
+    throw new ReplenishmentError("That item has already been returned.", "VALIDATION");
   }
   if (original.replenishment.direction !== "replenish") {
-    throw new ReplenishmentError("Only replenish lines can be returned", "VALIDATION");
+    throw new ReplenishmentError("Only delivered items can be returned.", "VALIDATION");
   }
 
   const qty = assertPositiveBaseQty(baseQty);
@@ -528,12 +531,12 @@ export async function createInterPropertyTransfer({
 }) {
   if (!fromPropertyId || !toPropertyId || !stockLocationId || !skuId) {
     throw new ReplenishmentError(
-      "fromPropertyId, toPropertyId, stockLocationId, and skuId are required",
+      "Something is missing. Please try again.",
       "VALIDATION"
     );
   }
   if (fromPropertyId === toPropertyId) {
-    throw new ReplenishmentError("Source and destination properties must differ", "VALIDATION");
+    throw new ReplenishmentError("Choose two different properties.", "VALIDATION");
   }
 
   const qty = assertPositiveBaseQty(baseQty);
@@ -545,7 +548,7 @@ export async function createInterPropertyTransfer({
     where: { id: stockLocationId, teamId, archivedAt: null },
   });
   if (!location) {
-    throw new ReplenishmentError("Stock location not found", "NOT_FOUND");
+    throw new ReplenishmentError("We couldn't find that location.", "NOT_FOUND");
   }
 
   await assertLocationLinked(stockLocationId, fromPropertyId);
@@ -562,7 +565,7 @@ export async function createInterPropertyTransfer({
   );
   if (qty.gt(toDecimal(totalRemaining))) {
     throw new InsufficientStockError(
-      "Insufficient unreverted replenishment at source property",
+      "That property doesn't have that many to move or return.",
       {
         available: totalRemaining,
         requested: qtyStr(qty),

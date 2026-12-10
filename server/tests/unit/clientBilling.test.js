@@ -93,7 +93,9 @@ describe("clientBilling CSV helpers (E6-6)", () => {
         lines: [],
       },
     ]);
-    expect(csv).toContain("invoiceNumber");
+    expect(csv.split("\n")[0]).toBe(
+      "Invoice number,Client,Status,Date,Due date,Period start,Period end,Property,Description,Quantity,Price each,Amount,Tax,Total"
+    );
   });
 });
 

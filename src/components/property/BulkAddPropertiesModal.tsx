@@ -210,11 +210,13 @@ export const BulkAddPropertiesModal: React.FC<Props> = ({
           <p className="stock-form-note" style={{ margin: 0 }}>
             One row per property. Only the name is required: you can add the billing client later in
             each property’s Settings. Press <kbd>Enter</kbd> to move to the next box.
+            Markup is the percentage added to what you paid when billing the client; leave it blank to use
+            the client’s standard markup.
           </p>
 
           {stockLocations.length > 0 ? (
             <fieldset className="bulk-property-locations">
-              <legend className="field-label">Send stock to these properties from</legend>
+              <legend className="field-label">Connect these storage locations to the new properties</legend>
               {stockLocations.map((loc) => (
                 <label key={loc.id} className="stock-toggle">
                   <input
@@ -291,8 +293,8 @@ export const BulkAddPropertiesModal: React.FC<Props> = ({
                         min="0"
                         step="any"
                         inputMode="decimal"
-                        aria-label={`Markup percent, row ${idx + 1}`}
-                        placeholder="Client default"
+                        aria-label={`Markup for this property, row ${idx + 1}`}
+                        placeholder="Client’s standard"
                         value={r.markup}
                         onChange={(e) => updateRow(r.key, { markup: e.target.value }, ["markup"])}
                         aria-invalid={r.errors.markup ? true : undefined}

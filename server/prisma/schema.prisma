@@ -106,6 +106,10 @@ model Team {
   ownerId          String
   /** IANA timezone for billing period boundaries (Q1b). */
   billingTimezone  String   @default("America/Toronto")
+  /// Which measurement units to offer when setting up items: "metric", "us" or "both". Display/setup only; nothing is converted.
+  unitSystem       String   @default("both")
+  /// Currency amounts are labelled in ("USD" or "CAD"). Labelling only; nothing is converted.
+  currency         String   @default("USD")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -474,6 +478,8 @@ model Invoice {
   total               Decimal   @default(0) @db.Decimal(12, 2)
   status              String    @default("draft") // draft, sent, paid, overdue
   notes               String    @default("")
+  /// Currency this invoice is written in, fixed when the draft is created.
+  currency            String    @default("USD")
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

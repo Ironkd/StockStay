@@ -45,13 +45,13 @@ describe("ShoppingListPage wording", () => {
       </MemoryRouter>
     );
     const sponges = (await screen.findByText("Sponges")).closest("li") as HTMLElement;
-    expect(sponges).toHaveTextContent("On hand: 2 items");
-    expect(sponges).toHaveTextContent("Reorder when below 10");
-    expect(sponges).toHaveTextContent("Need 8 items");
-    expect(sponges.textContent).not.toMatch(/\bea\b|Reorder at/);
+    expect(sponges).toHaveTextContent("In stock: 2 items");
+    expect(sponges).toHaveTextContent("Low-stock alert at 10");
+    expect(sponges).toHaveTextContent("Buy about 8 items");
+    expect(sponges.textContent).not.toMatch(/\bea\b|Reorder|On hand/);
 
     const jug = screen.getByText("Jug cleaner").closest("li") as HTMLElement;
-    expect(jug).toHaveTextContent("On hand: 250.5 ml");
-    expect(jug).toHaveTextContent("Need 2,749.5 ml");
+    expect(jug).toHaveTextContent("In stock: 250.5 ml");
+    expect(jug).toHaveTextContent("Buy about 2,749.5 ml");
   });
 });

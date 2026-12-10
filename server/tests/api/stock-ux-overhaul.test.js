@@ -350,8 +350,11 @@ describe("POST /api/stock-intake (bulk receive)", () => {
     });
     expect(res.status).toBe(403);
     expect(res.body.code).toBe("PLAN_LIMIT");
-    // Plain words for a non-technical owner: "pack types", never "SKUs".
-    expect(res.body.message).toMatch(/pack types limit reached/i);
+    // Plain words for a non-technical owner: "brands & sizes", never "SKUs" or "pack types".
+    expect(res.body.message).toBe(
+      "You've reached your plan's limit of 15 brands & sizes. Upgrade to add more."
+    );
+    expect(res.body.message).not.toMatch(/pack types/i);
     expect(res.body.message).not.toMatch(/sku/i);
     expect(await prisma.sku.count({ where: { teamId: owner.team.id } })).toBe(14);
 

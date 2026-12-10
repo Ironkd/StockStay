@@ -57,6 +57,17 @@ export const teamApi = {
     });
   },
 
+  /** Update the team's measurement units and/or currency (team owner only). */
+  updateRegional: async (params: {
+    unitSystem?: "metric" | "us" | "both";
+    currency?: "USD" | "CAD";
+  }): Promise<{ team: { id: string; unitSystem: "metric" | "us" | "both"; currency: "USD" | "CAD" } }> => {
+    return apiRequest("/team", {
+      method: "PATCH",
+      body: JSON.stringify(params),
+    });
+  },
+
   acceptInvitation: async (token: string): Promise<{ message: string; user?: import("./authApi").AuthUser }> => {
     return apiRequest("/team/invitations/accept", {
       method: "POST",

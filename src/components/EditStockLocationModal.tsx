@@ -71,7 +71,7 @@ export const EditStockLocationModal: React.FC<Props> = ({
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load properties");
+          setError(err instanceof Error ? err.message : "Couldn’t load your properties. Please try again.");
         }
       })
       .finally(() => {
@@ -185,14 +185,14 @@ export const EditStockLocationModal: React.FC<Props> = ({
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save stock location");
+      setError(err instanceof Error ? err.message : "Couldn’t save this location. Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="Edit stock location" maxWidth="560px" busy={busy}>
+    <Modal open onClose={onClose} title="Edit storage location" maxWidth="560px" busy={busy}>
       <form className="inventory-form stacked-form" onSubmit={handleSave}>
         <div>
           <div className="checklist-group-heading">Details</div>
@@ -223,7 +223,7 @@ export const EditStockLocationModal: React.FC<Props> = ({
         </div>
 
         <div>
-          <div className="checklist-group-heading">Visible categories</div>
+          <div className="checklist-group-heading">Show only these categories</div>
           <div className="checklist-box">
             <label className="checklist-row">
               <input
@@ -233,7 +233,7 @@ export const EditStockLocationModal: React.FC<Props> = ({
                 onChange={(e) => setShowUncategorized(e.target.checked)}
                 disabled={busy || !canWrite}
               />
-              <span className="checklist-label">Uncategorized Items</span>
+              <span className="checklist-label">Uncategorized</span>
             </label>
             {availableCategories.map((category) => (
                 <label key={category} className="checklist-row">
@@ -273,7 +273,7 @@ export const EditStockLocationModal: React.FC<Props> = ({
         </div>
 
         <div>
-          <div className="checklist-group-heading">Linked properties</div>
+          <div className="checklist-group-heading">Properties served</div>
           {loading ? (
             <p className="stock-form-note">Loading properties…</p>
           ) : teamProperties.length === 0 ? null : (
@@ -282,7 +282,7 @@ export const EditStockLocationModal: React.FC<Props> = ({
                 <div className="stacked-form">
                   {linkedPropertiesSorted.linked.length > 0 ? (
                     <div>
-                      <div className="checklist-group-heading">Currently linked</div>
+                      <div className="checklist-group-heading">Connected now</div>
                       {linkedPropertiesSorted.linked.map((p) => (
                         <label key={p.id} className="checklist-row">
                           <input
