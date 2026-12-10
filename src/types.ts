@@ -55,6 +55,10 @@ export type Client = {
   notes?: string;
   defaultMarkupPercentage?: string | number;
   billingFrequency?: BillingFrequency;
+  /** Sales tax added to this client's invoices, in percent. Null/absent = no tax. */
+  taxRate?: number | null;
+  /** What the tax is called on invoices, e.g. "HST". */
+  taxLabel?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -71,12 +75,14 @@ export type Invoice = {
   billingPeriodStart?: string | null;
   billingPeriodEnd?: string | null;
   taxRate?: number;
+  /** Name shown next to the tax rate on the invoice, e.g. "HST". */
+  taxLabel?: string | null;
   subtotal: number;
   tax: number;
   total: number;
   /** Currency this invoice was issued in ("USD" | "CAD"); older invoices may not have one. */
   currency?: string;
-  status: "draft" | "sent" | "paid" | "overdue";
+  status: "draft" | "sent" | "paid" | "overdue" | "void";
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -563,6 +569,41 @@ export type UnbilledLine = ReplenishmentLine & {
   } | null;
   stockLocation?: { id: string; name: string } | null;
   isCredit: boolean;
+};
+
+/** One client's charges that are waiting to go on an invoice (Billing → Ready to invoice). */
+export type ReadyToInvoiceGroup = {
+  /** Null when the charges' property no longer has a client. */
+  client: {
+    id: string;
+    name: string;
+    email: string;
+    taxRate: number | null;
+    taxLabel: string | null;
+    billingFrequency: BillingFrequency;
+  } | null;
+  lines: UnbilledLine[];
+  count: number;
+  charges: number;
+  credits: number;
+  net: number;
+  /** Their billing cycle has ended since their oldest charge. */
+  due: boolean;
+  dueSince: string | null;
+};
+
+export type CreateInvoiceFromChargesInput = {
+  clientId: string;
+  /** Omit to invoice everything waiting for the client. */
+  replenishmentLineIds?: string[];
+  customLines?: Array<{ description: string; quantity: number; unitPrice: number }>;
+  date?: string;
+  dueDate?: string;
+  taxRate?: number | string | null;
+  taxLabel?: string | null;
+  /** Leave out to have one filled in. */
+  invoiceNumber?: string;
+  notes?: string;
 };
 
 export type CreateReplenishmentInput = {

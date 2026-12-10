@@ -3284,6 +3284,106 @@ button.clickable-stat-card.danger:hover:not(:disabled) {
   min-height: 40px;
 }
 
+/* Billing: charges ready to invoice and invoices, grouped by client */
+.ready-heading h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-lg);
+}
+
+.ready-groups,
+.invoice-client-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ready-group,
+.invoice-client-group {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-gray-50);
+  padding: var(--space-3) var(--space-4);
+}
+
+.ready-group-header,
+.invoice-client-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ready-group-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2) var(--space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ready-group-name,
+.invoice-client-group-name {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.ready-group-meta,
+.invoice-client-group-meta {
+  font-size: var(--text-sm);
+  color: var(--color-gray-500);
+}
+
+.ready-group-body,
+.invoice-client-group .invoice-table-wrap {
+  margin-top: var(--space-3);
+}
+
+.invoice-filter-tabs {
+  margin-bottom: var(--space-3);
+}
+
+.invoice-extra-line {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  margin-bottom: var(--space-3);
+}
+
+.invoice-extra-line-remove {
+  margin-top: 1.6rem;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary-500);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+@media (max-width: 640px) {
+  .invoice-extra-line {
+    grid-template-columns: 1fr 1fr;
+  }
+  .invoice-extra-line > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .sold-by-month-clients {
   display: flex;
   flex-direction: column;

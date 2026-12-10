@@ -1,6 +1,6 @@
 # Stock Stay — Requirements & Domain Specification
 
-**Version:** 1.12 (Measurements and currency settings, US units, plain-language vocabulary; builds on 1.11 Properties UX and 1.10 Stock UX overhaul)  
+**Version:** 1.13 (Billing UX: invoice a client any time, tax per client, invoices grouped by client; builds on 1.12 units/currency/wording, 1.11 Properties UX and 1.10 Stock UX overhaul)  
 **Status:** Ready for implementation planning  
 **Audience:** David (product owner), development agents, QA  
 **Last updated:** 2026-08-03
@@ -44,7 +44,7 @@ Stock Stay has two completely separate billing concepts. Documentation, code, an
 
 **Client billing (v1 scope):**
 
-- PM generates draft invoices from accumulated replenishments on each client's billing schedule
+- PM invoices a client **at any time** from their waiting charges ("Invoice now"); the client's billing schedule only flags when they are **due** (1.13)
 - PM reviews, sends by **email (HTML + PDF attachment)**, or **exports CSV**
 - PM marks invoices paid/overdue **manually**
 - **No** in-app payment collection, **no** client login portal in v1
@@ -58,7 +58,7 @@ Stock Stay has two completely separate billing concepts. Documentation, code, an
 | Client identity | **Client** is a billing contact — not assumed to be the property owner. The PM's relationship may be with an owner, manager, or other party. |
 | Billing schedule | Per client: **weekly**, **biweekly**, or **monthly (end of month)**. Editable per client. Period boundaries use **`Team.billingTimezone`** (IANA, editable in Settings) — Q1b resolved. |
 | Bill-back pricing | Unit rate × base qty, plus **markup**. Markup is set **per property**, with a **default markup per client**. |
-| Invoice grouping | **One invoice per client** per billing period, with line items **broken down by property**. |
+| Invoice grouping | **One invoice per client** each time you invoice them, with line items **broken down by property**. |
 | Ad-hoc invoice at replenishment | **Out of scope** for now. |
 | Replenishment reversals | Credit applied on the **next invoice** for that client (no separate credit-note document). |
 | Inter-property transfer | Always **pass through a stock location**. Each leg is a normal billable/refundable transaction: Property→Location **credits** the source property's client; Location→Property **bills** the destination property's client. |
@@ -467,7 +467,7 @@ STR rental unit.
 
 #### Invoice / InvoiceLine
 
-Client invoice. Target model normalizes line items (today lines are JSON blobs). One invoice per client per billing period; lines grouped/broken down by property.
+Client invoice. Target model normalizes line items (today lines are JSON blobs). One invoice per client per invoicing; lines grouped/broken down by property. Charges from replenishments can be joined by typed lines (e.g. a cleaning fee).
 
 | Field (conceptual) | Notes |
 |--------------------|-------|
@@ -703,23 +703,33 @@ Property-level reorder / PropertyStock monitoring is **out of v1**. Use **SL-6**
 
 ### 5.5 Client billing operations
 
-#### BILL-1: Generate scheduled draft invoices
+#### BILL-1: Invoice a client now (1.13; replaces scheduled draft generation)
 
 | | |
 |---|---|
-| **Actor** | System (scheduled job) or Team Owner / Member with invoices access (manual trigger) |
-| **Preconditions** | Unbilled replenishment lines (and reverse credits) exist for clients whose billing period has ended (per `Client.billingFrequency`; period math in `Team.billingTimezone`) |
-| **Steps** | For each due client: aggregate unbilled lines → create **one draft Invoice** with lines **grouped/broken down by property** |
-| **Postconditions** | Invoice in draft status; lines linked to replenishment lines; replenishment lines marked invoiced |
+| **Actor** | Team Owner / Member with invoices access (`POST /api/billing/invoices`). There is **no nightly job** and no "generate drafts" action. |
+| **Preconditions** | A client of the team. Usually unbilled charges (and reverse credits) exist for their properties, but typed lines alone are enough |
+| **Steps** | Pick the client (first) → invoice number is filled in (editable) → tick the charges to include (default all; untick to leave for later) → optionally add typed lines → tax rate and name start from the client and can be changed for this invoice → save a **draft** (or save and review to send) |
+| **Postconditions** | One draft Invoice with lines broken down by property; included charges are claimed (`invoiced = true`) in the same transaction, so a charge can only be on one invoice (a simultaneous second request gets 409 `CHARGES_ALREADY_INVOICED`). Currency = team currency at that moment. `billingPeriodStart/End` hold the dates of the included charges |
+| **Release** | Deleting a draft, or voiding a sent invoice, puts its charges back under Ready to invoice (voided invoices keep their lines as a record, detached from the charges) |
+| **Numbering** | `INV-{year}-{NNNN}`: one above the highest number used this year, so a gap left by a deleted invoice is never refilled (sent invoices are voided, not deleted, so their numbers stay taken); restarts each January. A typed number that is already used gets 409 `DUPLICATE_INVOICE_NUMBER` |
 | **Audit** | Invoice created timestamp |
 | **Billing** | This **is** the billing operation |
+
+#### BILL-1a: Ready to invoice, grouped by client (1.13)
+
+| | |
+|---|---|
+| **Actor** | Anyone with invoices access (`GET /api/billing/ready-to-invoice`; property-restricted members see only their properties' charges) |
+| **Shows** | One group per client: charges, credits, net, and **Due to invoice** once the client's billing cycle (`Client.billingFrequency`, in `Team.billingTimezone`) has ended since their oldest charge. Charges whose property has lost its client sit in a "No client" group |
+| **Notes** | The billing frequency is a reminder only; nothing happens automatically |
 
 #### BILL-2: Review and edit draft invoice
 
 | | |
 |---|---|
 | **Preconditions** | Invoice in draft status |
-| **Steps** | PM adjusts tax and notes on scheduled drafts (line items from replenishment are fixed); free-form invoices may still edit line items |
+| **Steps** | PM adjusts dates, tax (rate and name) and notes on a draft; what is on the invoice is fixed. To change it, delete the draft (charges return to Ready to invoice) and invoice again |
 | **Postconditions** | Invoice updated |
 | **Audit** | Updated timestamp |
 | **Billing** | Totals recalculated |
@@ -815,8 +825,8 @@ This section is the canonical example for validation. All implementation of cata
 
 ### Phase 3: Scheduled client billing
 
-1. When the client's billing period ends (weekly / biweekly / monthly EOM in **`Team.billingTimezone`**), the billing engine aggregates all unbilled replenishment lines (and reverse credits) for that client.
-2. System creates **one draft Invoice** for the client, with line items **broken down by property** (including the $9.60 Coffee Pod line under Property A, with markup applied if configured).
+1. Whenever the PM chooses **Invoice now** for a client (Billing shows **Due to invoice** once the client's billing period, weekly / biweekly / monthly EOM in **`Team.billingTimezone`**, has ended), the unbilled replenishment lines (and reverse credits) the PM ticked are gathered for that client.
+2. System creates **one draft Invoice** for the client, with line items **broken down by property** (including the $9.60 Coffee Pod line under Property A, with markup applied if configured), the client's tax added, and any typed lines.
 3. PM reviews, optionally edits, then **sends by email** (HTML + **PDF attachment**) and/or **exports CSV**.
 4. PM marks invoice **paid** when client pays offline.
 
@@ -837,8 +847,8 @@ sequenceDiagram
   PM->>SL: Select SKU, enter 20 pods
   SL->>Ledger: Decrement 0.2 packs
   Ledger->>Bill: Record bill-back $9.60 on ReplenishmentLine
-  Note over Bill: Client billing period ends
-  Bill->>Bill: Aggregate unbilled replenishments per Client
+  Note over Bill: PM chooses Invoice now (client may show Due)
+  Bill->>Bill: Gather ticked charges + typed lines for the Client
   Bill->>Client: Create draft Invoice broken down by property
   PM->>Client: Review, send PDF email or export CSV
 ```
@@ -902,9 +912,10 @@ Rules that implementation must not guess:
 | **BR-3 Break-pack math** | Stock location decrement (packs) = `baseQtyDeployed / sku.packSize`. Fractional packs allowed. |
 | **BR-4 Property stock increment** | Always in base units of the Supply Item. |
 | **BR-5 Unit rate snapshot** | ReplenishmentLine / credit lines store unit rate and effective markup at time of transaction (later price/markup changes do not alter past lines). |
-| **BR-6 Unbilled carry-forward** | Unbilled replenishment charges and return credits carry forward until included in an invoice. No double-billing. |
-| **BR-7 Billing schedule** | Per client: `weekly`, `biweekly`, or `monthly_eom`. Period boundaries use **`Team.billingTimezone`** (IANA, editable in Settings; default `America/Toronto`). Weekly = ISO Mon→Mon; biweekly = 14-day windows from Monday of the ISO week containing `Team.createdAt`; monthly_eom = calendar month. Lines included by `Replenishment.createdAt` in `[periodStart, periodEnd)`. At most one invoice per `(clientId, billingPeriodStart, billingPeriodEnd)`. |
-| **BR-8 Invoice grouping** | One invoice per client per billing period; line items broken down by property. |
+| **BR-6 Unbilled carry-forward** | Unbilled replenishment charges and return credits carry forward until included in an invoice. No double-billing: a charge is claimed atomically when invoiced, and released again if that invoice is deleted or voided. |
+| **BR-7 Billing schedule** | Per client: `weekly`, `biweekly`, or `monthly_eom`. Period boundaries use **`Team.billingTimezone`** (IANA, editable in Settings; default `America/Toronto`). Weekly = ISO Mon→Mon; biweekly = 14-day windows from Monday of the ISO week containing `Team.createdAt`; monthly_eom = calendar month. Since 1.13 the schedule **only decides when a client is shown as due**; invoices are created on demand, not on the schedule. |
+| **BR-8 Invoice grouping** | One invoice per client per invoicing; line items broken down by property. |
+| **BR-8a Tax** | Tax is set per client (rate 0–100 and an optional name such as "HST"), copied onto each new invoice (`Invoice.taxRate`, `Invoice.taxLabel`) and editable on a draft. Shown as "HST (13%)" on screen, PDF, email and CSV. One rate per invoice; per-property tax is not supported. |
 | **BR-9 Ledger-only mutations** | No API route or UI action may update stock balances without creating a StockTransaction. |
 | **BR-10 No delete with history** | Entities referenced by StockTransaction or InvoiceLine are archived, not hard-deleted. **Done** (1.9) — hard-delete returns `HAS_HISTORY` / 409 when history exists. |
 | **BR-11 Decimal precision** | Use Decimal type for money and quantities in schema and ledger math. **Done** (1.9 — includes Invoice money fields). |
@@ -1016,8 +1027,8 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 
 | ID | Story | Tag |
 |----|-------|-----|
-| E6-1 | As a PM, I want draft invoices auto-generated on each client's schedule (weekly / biweekly / monthly EOM), so that billing is efficient. | `[new]` |
-| E6-2 | As a PM, I want one invoice per client per period with lines broken down by property, so that clients get a single bill with clear property detail. | `[new]` |
+| E6-1 | As a PM, I want to invoice a client at any time ("Invoice now"), outside their billing cycle, so that I can bill on the spot. The billing schedule only flags when a client is due. | `[modify]` |
+| E6-2 | As a PM, I want one invoice per client with lines broken down by property, so that clients get a single bill with clear property detail. | `[new]` |
 | E6-3 | As a PM, I want to set billing frequency per client, so that different clients can be billed on different cadences. | `[new]` |
 | E6-4 | As a PM, I want to review and edit draft invoices before sending, so that I catch errors. | `[existing]` |
 | E6-5 | As a PM, I want to email invoices with HTML body and PDF attachment using my branding, so that they look professional. | `[modify]` |
@@ -1026,6 +1037,11 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E6-8 | As a PM, I want invoice lines traced to replenishments, so that clients can verify charges. | `[new]` |
 | E6-9 | As a PM, I want unbilled replenishments and reverse credits to carry forward, so that nothing is lost between periods. | `[new]` |
 | E6-10 | As a PM, I want to manage client contact records and default markup, so that invoices and pricing are correct. | `[modify]` |
+| E6-11 | As a PM, I want the invoice number filled in for me once I pick a client, so that I never type or clash numbers (numbers don't clash, gaps aren't refilled, and they restart each year). | `[new]` |
+| E6-12 | As a PM, I want to set a client's tax rate and name once, so that every invoice for them starts with the right tax (still editable per invoice). | `[new]` |
+| E6-13 | As a PM, I want charges and invoices grouped by client, so that I can see and act on one client at a time. | `[new]` |
+| E6-14 | As a PM, I want to add my own lines (e.g. a cleaning fee) and leave some charges for later, so that an invoice says exactly what I want. | `[new]` |
+| E6-15 | As a PM, I want charges to return to Ready to invoice when I delete a draft or void an invoice, so that nothing is lost or double-billed. | `[new]` |
 
 ### E7: Reporting and shopping list
 
@@ -1117,7 +1133,7 @@ One word for one idea, everywhere (screens, errors, invoices, emails, marketing)
 | Where stock is kept | **Storage location** (then "location"); **Connect / Disconnect** a property | Stock location, linked location, link/unlink |
 | How many you have | **In stock**, **Stock levels** | On hand |
 | Low-stock threshold | **Low-stock alert** ("Tell me when I have fewer than"); **Usually buy** | Reorder point, reorder when below, par |
-| Not yet on an invoice | **Not yet invoiced**, **Waiting to be invoiced**; **Create draft invoices** | Unbilled, generate drafts |
+| Not yet on an invoice | **Not yet invoiced**, **Waiting to be invoiced**; on Billing, **Ready to invoice** with **Invoice now** / **Invoice a client** | Unbilled, generate drafts, create draft invoices, create invoice |
 | Quantity columns | **Quantity**, **Change** | Qty, delta |
 | Stock coming in | **Stock received** | Receipt |
 | Brand and size limits | **brands & sizes**, **items** | pack types, SKU |
@@ -1272,3 +1288,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.10 | 2026-12-01 | Probable | Stock UX overhaul (David’s feedback): single-screen Stock view (tabs removed, Activity under More); bulk receive grid + `POST /api/stock-intake`; common-items catalogue + `POST /api/supply-items/bulk`; category dropdown with server-side case canonicalisation; plain-language counting unit and “Items in each pack” wording; SKU price optional until first receipt (nullable `Sku.purchasePrice`/`unitRate`; `PRICE_MISSING` guard on replenishment); stories E2-13, E2-14, E4-9, E4-10; packs identified by item + brand + size (`Sku.brand`, `DUPLICATE_PACK`, generated names); supplier recorded per receipt (`StockTransaction.supplier`); Adjust stock UI (SL-5); plain-language Replenish/Transfer/Return dialogs and property “Keep stocked at / sent since the last invoice” (no “SKU”, “base qty”, “par quantity” jargon); containers × size pack entry; remaining jargon removed (Reports/Shopping list “Reorder when below” with units, “pack types” instead of SKUs in plans/limits/messages, Home “Nothing in stock yet”, receive grid “How many bought” with what it counts) |
 | 1.11 | 2026-12-05 | Probable | Properties UX (David’s feedback): property page split into Overview (Replenish, unbilled lines, recent moves) and Settings (details, linked locations with unlink, usual items, archive) with `?tab=` URL state; `POST /api/properties/bulk` + grid; `POST /api/properties/:id/supply-items/bulk` + picker with copy-from-property; `QuantityField` (unit inside the box + pack hints; litres spelled out); Replenish lists the property’s usual items first; sparing-decimals policy applied app-wide incl. invoices/PDF/email/CSV (§9.1); stories E3-8–E3-10, E5-11 |
 | 1.12 | 2026-12-10 | Probable | Units, currency and wording (David’s “Things to check”): team setting for Metric / US / Both measurements (new units fl oz, gal, oz, lb; no conversion); team currency USD / CAD (plain “$” in the app, code on PDFs, `Invoice.currency` fixed at creation); one plain-language vocabulary applied to screens, errors, invoice lines, CSV headers, PDF and email (§9.2, §9.3); `FormField` help line instead of tooltips; stories E5-12–E5-14 |
+| 1.13 | 2026-12-11 | Probable | Billing UX (David’s notes): invoices are made on demand ("Invoice now" per client or "Invoice a client"), replacing "Create draft invoices", "Create invoice" and the nightly auto-drafts; billing frequency becomes a "Due to invoice" reminder; invoice number auto-filled (per-year; gaps never refilled); tax rate and name per client, copied to the invoice and shown as "HST (13%)"; charges and invoices grouped by client with a status filter; typed lines and leave-for-later charges; charges released when a draft is deleted or an invoice voided (plus repair migration); stories E6-11–E6-15, BILL-1/BILL-1a, BR-8a |

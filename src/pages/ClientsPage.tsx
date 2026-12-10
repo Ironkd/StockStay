@@ -32,6 +32,8 @@ const emptyClientForm = {
   notes: "",
   defaultMarkupPercentage: "0",
   billingFrequency: "monthly_eom" as "weekly" | "biweekly" | "monthly_eom",
+  taxRate: "",
+  taxLabel: "",
 };
 
 const getBillingFrequencyLabel = (billingFrequency?: Client["billingFrequency"]): string => {
@@ -69,26 +71,39 @@ export const ClientsPage: React.FC = () => {
     setShowForm(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.email) {
       toast.error("Enter a name and an email address.");
       return;
     }
 
+    const taxRate = formData.taxRate.trim();
+    if (taxRate && (!Number.isFinite(Number(taxRate)) || Number(taxRate) < 0 || Number(taxRate) > 100)) {
+      toast.error("Tax rate must be a number between 0 and 100.");
+      return;
+    }
+
     const payload = {
       ...formData,
       defaultMarkupPercentage: Number(formData.defaultMarkupPercentage) || 0,
+      // Blank means "no tax"
+      taxRate: taxRate ? Number(taxRate) : null,
+      taxLabel: formData.taxLabel.trim() || null,
     };
 
-    if (editingClient) {
-      updateClient(editingClient.id, payload);
-      toast.success("Client updated");
-    } else {
-      addClient(payload);
-      toast.success("Client added");
+    try {
+      if (editingClient) {
+        await updateClient(editingClient.id, payload);
+        toast.success("Client updated");
+      } else {
+        await addClient(payload);
+        toast.success("Client added");
+      }
+      closeForm();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn’t save this client. Please try again.");
     }
-    closeForm();
   };
 
   const handleEdit = (client: Client) => {
@@ -107,6 +122,8 @@ export const ClientsPage: React.FC = () => {
       notes: client.notes || "",
       defaultMarkupPercentage: String(client.defaultMarkupPercentage ?? 0),
       billingFrequency: client.billingFrequency || "monthly_eom",
+      taxRate: client.taxRate != null ? String(client.taxRate) : "",
+      taxLabel: client.taxLabel || "",
     });
     setShowForm(true);
   };
@@ -302,7 +319,7 @@ export const ClientsPage: React.FC = () => {
             </FormField>
             <FormField
               label="Billing frequency"
-              help="How often invoices are created for this client."
+              help="How often you invoice this client. Billing shows “Due to invoice” when their period ends."
             >
               {(inputProps) => (
                 <select
@@ -319,6 +336,39 @@ export const ClientsPage: React.FC = () => {
                   <option value="biweekly">Biweekly</option>
                   <option value="monthly_eom">Monthly (end of month)</option>
                 </select>
+              )}
+            </FormField>
+          </div>
+
+          <div className="form-grid client-form-grid client-form-grid--compact">
+            <FormField
+              label="Tax rate (%)"
+              help="Added to every invoice for this client. You can still change it on an individual invoice. Leave blank for no tax."
+            >
+              {(inputProps) => (
+                <input
+                  {...inputProps}
+                  type="number"
+                  step="any"
+                  min={0}
+                  max={100}
+                  inputMode="decimal"
+                  placeholder="e.g. 13"
+                  value={formData.taxRate}
+                  onChange={(e) => setFormData({ ...formData, taxRate: e.target.value })}
+                />
+              )}
+            </FormField>
+            <FormField label="Tax name (optional)" help="Shown next to the rate on invoices, like “HST (13%)”.">
+              {(inputProps) => (
+                <input
+                  {...inputProps}
+                  type="text"
+                  maxLength={20}
+                  placeholder="e.g. HST"
+                  value={formData.taxLabel}
+                  onChange={(e) => setFormData({ ...formData, taxLabel: e.target.value })}
+                />
               )}
             </FormField>
           </div>
@@ -378,6 +428,7 @@ export const ClientsPage: React.FC = () => {
                     <th>Contact</th>
                     <th>Billing frequency</th>
                     <th>Standard markup</th>
+                    <th>Tax</th>
                     {canWrite ? <th aria-label="Actions" /> : null}
                   </tr>
                 </thead>
@@ -410,6 +461,7 @@ export const ClientsPage: React.FC = () => {
                         </td>
                         <td>{getBillingFrequencyLabel(client.billingFrequency)}</td>
                         <td>{formatPercent(client.defaultMarkupPercentage ?? 0)}</td>
+                        <td>{client.taxRate != null ? `${client.taxLabel ? `${client.taxLabel} ` : ""}${client.taxRate}%` : "—"}</td>
                         {canWrite ? (
                           <td>
                             <div className="client-table-actions">

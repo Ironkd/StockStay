@@ -66,16 +66,21 @@ Frontend: `npm test -- --run` from repo root.
 | E5-12 | covered | `server/tests/api/regional-settings.test.js` (defaults, owner-only, validation, US units exist, fl oz pack names); `src/utils/unitsUs.test.ts`; `src/components/stock/CountingField.test.tsx` (per-system options, existing unit kept) |
 | E5-13 | covered | `regional-settings.test.js` (invoice currency written at creation, unchanged by later setting changes); `server/tests/unit/regionalFormatting.test.js` (email money text, PDF currency); `src/utils/currency.test.ts` |
 | E5-14 | covered | `StockFlowWording.test.tsx` (retired-term guard); `plainLanguageMessages.test.js` (server messages, invoice lines, CSV headers); `FormField.test.tsx` (help line); updated wording assertions across page tests |
-| E6-1 | covered | `e6-billing.test.js` + `unit/clientBilling.test.js` |
-| E6-2 | covered | `e6-billing.test.js` |
+| E6-1 | covered | `invoice-now.test.js` (create from charges, subset, typed lines, ready-to-invoice grouping and due flag) + `e6-billing.test.js` + `unit/clientBilling.test.js` (period math for due) + `src/pages/InvoicesPage.test.tsx` (no generate/create buttons) |
+| E6-2 | covered | `e6-billing.test.js`, `invoice-now.test.js` |
 | E6-3 | covered | `e6-billing.test.js` |
 | E6-4 | covered | `e6-billing.test.js` |
 | E6-5 | covered | `e6-billing.test.js` (email mocked) |
 | E6-6 | covered | `e6-billing.test.js` + unit CSV |
 | E6-7 | covered | `e6-billing.test.js` |
-| E6-8 | covered | `e6-billing.test.js` |
+| E6-8 | covered | `e6-billing.test.js`, `invoice-now.test.js` (charge claimed once, concurrent requests) |
 | E6-9 | covered | `e6-billing.test.js` |
 | E6-10 | covered | `e6-billing.test.js` |
+| E6-11 | covered | `invoice-now.test.js` (next number, gaps not refilled, blank assigned, duplicate 409); `unit/clientBilling.test.js` (per-year max numbering); `InvoiceModal.test.tsx` (prefilled, sent only if edited, duplicate message) |
+| E6-12 | covered | `invoice-now.test.js` (client tax validation, default and override); `unit/taxHeading.test.js` (PDF, tax name); `ClientsTax.test.tsx`; `InvoiceModal.test.tsx`; `EditInvoiceModal.test.tsx` |
+| E6-13 | covered | `invoice-now.test.js` (list sorted by client, summaries, status filter, paging); `ReadyToInvoice.test.tsx`; `InvoiceList.test.tsx`; `InvoicesPage.test.tsx` |
+| E6-14 | covered | `invoice-now.test.js` (typed lines, untick leaves charges); `InvoiceModal.test.tsx` |
+| E6-15 | covered | `invoice-now.test.js` (delete draft and void release charges, then re-invoice); `InvoicesPage.test.tsx` (wording) |
 | E7-1 | todo | dedicated dashboard aggregates |
 | E7-2 | covered | `e7-e8-and-removed.test.js` stock-transactions |
 | E7-3 | covered | `e7-e8-and-removed.test.js` location-low-stock |

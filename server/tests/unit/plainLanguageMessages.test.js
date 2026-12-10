@@ -81,7 +81,7 @@ describe("invoice CSV headings", () => {
   it("uses plain column headings, not code names", () => {
     const header = buildInvoicesCsv([invoice]).split("\n")[0];
     expect(header).toBe(
-      "Invoice number,Client,Status,Date,Due date,Period start,Period end,Property,Description,Quantity,Price each,Amount,Tax,Total"
+      "Invoice number,Client,Status,Date,Due date,Period start,Period end,Property,Description,Quantity,Price each,Amount,Tax name,Tax,Total"
     );
     for (const codeName of ["invoiceNumber", "clientName", "billingPeriodStart", "unitPrice", "dueDate"]) {
       expect(header).not.toContain(codeName);

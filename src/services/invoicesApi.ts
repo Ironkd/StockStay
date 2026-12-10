@@ -1,9 +1,11 @@
 import { apiRequest, API_BASE_URL } from "../config/api";
-import { Invoice } from "../types";
+import { CreateInvoiceFromChargesInput, Invoice, ReadyToInvoiceGroup } from "../types";
+
+export type InvoiceStatusFilter = "all" | "draft" | "unpaid" | "paid";
 
 export type InvoiceListParams = {
-  activePage?: number;
-  sentPage?: number;
+  status?: InvoiceStatusFilter;
+  page?: number;
   pageSize?: number;
   month?: number;
   year?: number;
@@ -30,9 +32,14 @@ export type InvoiceListSummary = {
   issuedYearCount: number;
 };
 
+/** Per client: how many invoices match the filter, and what they still owe. */
+export type ClientInvoiceSummary = { count: number; unpaidCount: number; unpaidTotal: number };
+
 export type PaginatedInvoiceListResponse = {
-  active: PaginatedInvoiceSlice;
-  sent: PaginatedInvoiceSlice;
+  /** Sorted by client, newest first within a client. */
+  list: PaginatedInvoiceSlice;
+  /** Keyed by client id ("none" for invoices with no client). */
+  clientSummaries: Record<string, ClientInvoiceSummary>;
   soldByMonth: Invoice[];
   summary: InvoiceListSummary;
 };
@@ -68,8 +75,8 @@ export const invoicesApi = {
   ): Promise<PaginatedInvoiceListResponse> => {
     const searchParams = new URLSearchParams();
     searchParams.set("paginated", "true");
-    searchParams.set("activePage", String(params.activePage ?? 1));
-    searchParams.set("sentPage", String(params.sentPage ?? 1));
+    searchParams.set("status", params.status ?? "all");
+    searchParams.set("page", String(params.page ?? 1));
     searchParams.set("pageSize", String(params.pageSize ?? 20));
     if (params.month != null) searchParams.set("month", String(params.month));
     if (params.year != null) searchParams.set("year", String(params.year));
@@ -109,12 +116,23 @@ export const invoicesApi = {
     });
   },
 
-  generateDrafts: async (
-    clientId?: string
-  ): Promise<{ created: Invoice[]; skipped: unknown[]; count: number }> => {
-    return apiRequest("/billing/generate-drafts", {
+  /** The number a new invoice would get now (shown in the form; the server re-checks it on save). */
+  nextNumber: async (): Promise<string> => {
+    const res = await apiRequest<{ invoiceNumber: string }>("/invoices/next-number");
+    return res.invoiceNumber;
+  },
+
+  /** Charges waiting to be invoiced, grouped by client. */
+  getReadyToInvoice: async (): Promise<ReadyToInvoiceGroup[]> => {
+    const res = await apiRequest<{ groups: ReadyToInvoiceGroup[] }>("/billing/ready-to-invoice");
+    return res.groups;
+  },
+
+  /** Make a draft invoice for a client from their waiting charges plus any extra lines. */
+  createFromCharges: async (input: CreateInvoiceFromChargesInput): Promise<Invoice> => {
+    return apiRequest<Invoice>("/billing/invoices", {
       method: "POST",
-      body: JSON.stringify(clientId ? { clientId } : {}),
+      body: JSON.stringify(input),
     });
   },
 

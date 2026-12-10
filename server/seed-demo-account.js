@@ -1,7 +1,7 @@
 import { prisma, ensureDefaultStockLocation, provisionOrganizationWithTeam } from "./db.js";
 import { receiveStock, locationSupplyThresholdOps } from "./stockLedger.js";
 import { createReplenishment, createReturn } from "./replenishment.js";
-import { generateDraftInvoicesForTeam } from "./clientBilling.js";
+import { createInvoiceForClient } from "./clientBilling.js";
 
 function normalizeEmail(email) {
   return String(email || "").trim().toLowerCase();
@@ -745,9 +745,19 @@ async function main() {
     ],
   });
 
-  const invoiceResult = await generateDraftInvoicesForTeam(ctx.team.id, {
-    asOf: new Date(),
-  });
+  // Invoice one client now so the demo shows both a draft and charges still "Ready to invoice".
+  const demoClients = await prisma.client.findMany({ where: { teamId: ctx.team.id }, orderBy: { createdAt: "asc" } });
+  let draftsCreated = 0;
+  for (const client of demoClients) {
+    try {
+      await createInvoiceForClient(ctx.team.id, { clientId: client.id });
+      draftsCreated += 1;
+      break;
+    } catch (error) {
+      // This client has nothing waiting yet; try the next one.
+      if (error?.code !== "VALIDATION") throw error;
+    }
+  }
 
   const summary = await Promise.all([
     prisma.property.count({ where: { teamId: ctx.team.id } }),
@@ -760,7 +770,7 @@ async function main() {
 
   console.log(`Activated ${email}`);
   console.log(`Team: ${ctx.team.name}`);
-  console.log(`Created draft invoices: ${invoiceResult.count}`);
+  console.log(`Created draft invoices: ${draftsCreated}`);
   console.log(
     JSON.stringify(
       {

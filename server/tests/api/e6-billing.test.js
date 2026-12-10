@@ -61,6 +61,13 @@ describe("E6 Client billing", () => {
     return scenario;
   }
 
+  function invoiceNow(scenario, body = {}) {
+    return request(app)
+      .post("/api/billing/invoices")
+      .set(authHeader(scenario.token))
+      .send({ clientId: scenario.client.id, ...body });
+  }
+
   function buildManualInvoicePayload(scenario, overrides = {}) {
     manualInvoiceSequence += 1;
     return {
@@ -103,26 +110,22 @@ describe("E6 Client billing", () => {
     expect(update.status).toBe(200);
   });
 
-  it("E6-1/E6-2/E6-3 generate draft invoices for closed periods", async () => {
+  it("E6-1/E6-2/E6-3 invoice a client now: one draft from their waiting charges", async () => {
     const scenario = await seedUnbilledCharge();
-    const gen = await request(app)
-      .post("/api/billing/generate-drafts")
-      .set(authHeader(scenario.token))
-      .send({});
-    expect([200, 201]).toContain(gen.status);
-    const invoices = await request(app)
-      .get("/api/invoices")
-      .set(authHeader(scenario.token));
+    const made = await invoiceNow(scenario);
+    expect(made.status).toBe(201);
+    expect(made.body.status).toBe("draft");
+    expect(made.body.lines).toHaveLength(1);
+    expect(made.body.invoiceNumber).toBe(`INV-${new Date().getFullYear()}-0001`);
+
+    const invoices = await request(app).get("/api/invoices").set(authHeader(scenario.token));
     expect(invoices.status).toBe(200);
-    expect(invoices.body.length).toBeGreaterThan(0);
+    expect(invoices.body).toHaveLength(1);
   });
 
   it("E6-6 export invoices CSV", async () => {
     const scenario = await seedUnbilledCharge();
-    await request(app)
-      .post("/api/billing/generate-drafts")
-      .set(authHeader(scenario.token))
-      .send({});
+    await invoiceNow(scenario);
     const csv = await request(app)
       .get("/api/invoices/export.csv")
       .set(authHeader(scenario.token));
@@ -132,10 +135,7 @@ describe("E6 Client billing", () => {
 
   it("E6-4/E6-7 update draft status", async () => {
     const scenario = await seedUnbilledCharge();
-    await request(app)
-      .post("/api/billing/generate-drafts")
-      .set(authHeader(scenario.token))
-      .send({});
+    await invoiceNow(scenario);
     const list = await request(app).get("/api/invoices").set(authHeader(scenario.token));
     const draft = list.body.find((i) => i.status === "draft") || list.body[0];
     expect(draft).toBeTruthy();
@@ -149,10 +149,7 @@ describe("E6 Client billing", () => {
 
   it("E6-5 send invoice (email mocked)", async () => {
     const scenario = await seedUnbilledCharge();
-    await request(app)
-      .post("/api/billing/generate-drafts")
-      .set(authHeader(scenario.token))
-      .send({});
+    await invoiceNow(scenario);
     const list = await request(app).get("/api/invoices").set(authHeader(scenario.token));
     const draft = list.body[0];
     const send = await request(app)
@@ -291,9 +288,9 @@ describe("E6 Client billing", () => {
       ? before.body.length
       : before.body?.lines?.length || 0;
     expect(beforeCount).toBeGreaterThan(0);
-    await request(app)
-      .post("/api/billing/generate-drafts")
-      .set(authHeader(scenario.token))
-      .send({});
+    const made = await invoiceNow(scenario);
+    expect(made.status).toBe(201);
+    const after = await request(app).get("/api/unbilled-lines").set(authHeader(scenario.token));
+    expect(after.body).toHaveLength(0);
   });
 });

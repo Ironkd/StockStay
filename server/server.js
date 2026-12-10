@@ -5,7 +5,6 @@ import rateLimit from "express-rate-limit";
 import { pathToFileURL } from "url";
 import "dotenv/config";
 import { prisma } from "./db.js";
-import { generateDraftInvoicesForAllTeams } from "./clientBilling.js";
 import { createCatalogueAuth } from "./middleware/catalogueAuth.js";
 import { createRequireWriteAccess } from "./middleware/requireWriteAccess.js";
 import {
@@ -252,27 +251,6 @@ if (process.env.NODE_ENV !== "test") {
   checkAndDowngradeTrials();
   setInterval(checkAndDowngradeTrials, TRIAL_CHECK_INTERVAL);
   console.log(`[TRIAL] Scheduled trial checks every ${TRIAL_CHECK_INTERVAL / 1000 / 60} minutes`);
-}
-
-const BILLING_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
-
-async function runScheduledClientBilling() {
-  try {
-    console.log("[BILLING] Generating draft invoices for due periods...");
-    const result = await generateDraftInvoicesForAllTeams();
-    console.log(
-      `[BILLING] Done — ${result.invoicesCreated} draft(s) across ${result.teams} team(s)`
-    );
-  } catch (error) {
-    console.error("[BILLING] Error generating drafts:", error);
-  }
-}
-
-// Delay first run so the server finishes booting; then daily
-if (process.env.NODE_ENV !== "test") {
-  setTimeout(runScheduledClientBilling, 60 * 1000);
-  setInterval(runScheduledClientBilling, BILLING_CHECK_INTERVAL);
-  console.log(`[BILLING] Scheduled draft generation every ${BILLING_CHECK_INTERVAL / 1000 / 60 / 60} hours`);
 }
 
 let adminMountPromise = null;
