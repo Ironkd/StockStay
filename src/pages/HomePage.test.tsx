@@ -1,9 +1,10 @@
+import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { HomePage } from "./HomePage";
-import type { Invoice, Property } from "../types";
+import type { Invoice, LocationLowStockRow, Property, Sku, UnbilledLine } from "../types";
 
 const mockUseAuth = vi.fn();
 const mockUseInvoices = vi.fn();
@@ -38,12 +39,6 @@ vi.mock("../services/replenishmentApi", () => ({
   replenishmentApi: {
     listUnbilled: () => listUnbilledMock(),
   },
-}));
-
-vi.mock("../components/LowStockCategoryChart", () => ({
-  LowStockCategoryChart: ({ data }: { data: Array<{ name: string; value: number }> }) => (
-    <div>Mock chart ({data.length})</div>
-  ),
 }));
 
 const defaultProperties: Property[] = [
@@ -85,6 +80,49 @@ const renderHomePage = () =>
       <HomePage />
     </MemoryRouter>
   );
+
+const toiletPaperLow = (over: Partial<LocationLowStockRow> = {}): LocationLowStockRow => ({
+  id: "threshold-1",
+  stockLocationId: "loc-1",
+  supplyItemId: "item-tp",
+  reorderPoint: "60.000000",
+  reorderQuantity: "48.000000",
+  onHandBase: "48.000000",
+  suggestedBuyBase: "48.000000",
+  stockLocation: { id: "loc-1", name: "Central supply" },
+  supplyItem: {
+    id: "item-tp",
+    name: "Toilet paper",
+    category: "Bathroom",
+    baseUnitId: "uom_ea",
+    baseUnit: { id: "uom_ea", code: "ea", name: "Each" },
+  },
+  ...over,
+});
+
+const tp24 = {
+  id: "sku-tp24",
+  teamId: "team-1",
+  supplyItemId: "item-tp",
+  name: "TP 24",
+  supplier: null,
+  brand: null,
+  packSize: "24.000000",
+  purchasePrice: "20",
+  unitRate: "0.83",
+  archivedAt: null,
+  createdAt: "",
+  updatedAt: "",
+  stockOnHands: [{ id: "soh-1", skuId: "sku-tp24", stockLocationId: "loc-1", quantity: "2.000000" }],
+} as Sku;
+
+const unbilledLine = (clientId: string, clientName: string, amount: string, id: string) =>
+  ({
+    id,
+    billBackAmount: amount,
+    isCredit: Number(amount) < 0,
+    property: { id: `prop-${clientId}`, name: "Maple Street", client: { id: clientId, name: clientName } },
+  }) as unknown as UnbilledLine;
 
 describe("HomePage", () => {
   beforeEach(() => {
@@ -220,5 +258,111 @@ describe("HomePage", () => {
     });
     expect(card).toHaveTextContent("Nothing in stock yet. Receive some");
     expect(card.textContent).not.toMatch(/packs on hand/i);
+  });
+
+  describe("Running low", () => {
+    it("lists what is low in plain words, with the packs behind the total and a Receive link", async () => {
+      listLowStockMock.mockResolvedValue([toiletPaperLow()]);
+      getAllSkusMock.mockResolvedValue([tp24]);
+
+      renderHomePage();
+
+      const list = await screen.findByRole("list", { name: /items running low/i });
+      const row = within(list).getByRole("listitem");
+      expect(row).toHaveTextContent("Toilet paper");
+      expect(row).toHaveTextContent("Central supply · Bathroom");
+      expect(row).toHaveTextContent("48 items in stock (2 × pack of 24)");
+      expect(row).toHaveTextContent("Low-stock alert at 60 items");
+      expect(row).toHaveTextContent("Usually buy 48 items");
+      expect(within(row).getByRole("link", { name: /receive toilet paper at central supply/i })).toHaveAttribute(
+        "href",
+        "/stock/loc-1?receive=1"
+      );
+      expect(
+        screen.getByRole("button", { name: "View 1 items running low" })
+      ).toBeInTheDocument();
+    });
+
+    it("says an item is out of stock when there is none", async () => {
+      listLowStockMock.mockResolvedValue([toiletPaperLow({ onHandBase: "0.000000" })]);
+      renderHomePage();
+      const list = await screen.findByRole("list", { name: /items running low/i });
+      expect(list).toHaveTextContent("Out of stock");
+    });
+
+    it("shows the six most urgent and says how many more there are", async () => {
+      listLowStockMock.mockResolvedValue(
+        Array.from({ length: 8 }, (_, i) => toiletPaperLow({ id: `t${i}` }))
+      );
+      renderHomePage();
+      const list = await screen.findByRole("list", { name: /items running low/i });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(6);
+      expect(screen.getByText(/and 2 more\./i)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /see all in stock/i })).toHaveAttribute("href", "/stock");
+    });
+
+    it("when nothing is low, explains how to set an alert (and that packs count as single items)", async () => {
+      renderHomePage();
+      expect(await screen.findByText(/nothing is running low/i)).toBeInTheDocument();
+      expect(screen.getByText(/set its low-stock alert/i)).toBeInTheDocument();
+      expect(screen.getByText(/a pack of 24 counts as 24/i)).toBeInTheDocument();
+    });
+
+    it("still loads under React StrictMode (dev), which mounts the page twice", async () => {
+      listLowStockMock.mockResolvedValue([toiletPaperLow()]);
+      getAllSkusMock.mockResolvedValue([tp24]);
+
+      render(
+        <React.StrictMode>
+          <MemoryRouter>
+            <HomePage />
+          </MemoryRouter>
+        </React.StrictMode>
+      );
+
+      expect(await screen.findByRole("list", { name: /items running low/i })).toBeInTheDocument();
+      expect(screen.queryByLabelText(/loading dashboard/i)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Waiting to be invoiced", () => {
+    it("totals each client's charges, biggest first, with a link to Billing", async () => {
+      listUnbilledMock.mockResolvedValue([
+        unbilledLine("a", "Alder Co", "10.50", "l1"),
+        unbilledLine("a", "Alder Co", "-2.00", "l2"),
+        unbilledLine("b", "Birch Ltd", "40", "l3"),
+      ]);
+      renderHomePage();
+
+      const list = await screen.findByRole("list", {
+        name: /clients with charges waiting to be invoiced/i,
+      });
+      const [first, second] = within(list).getAllByRole("listitem");
+      expect(first).toHaveTextContent("Birch Ltd");
+      expect(first).toHaveTextContent("1 charge not yet invoiced");
+      expect(first).toHaveTextContent("$40.00");
+      expect(second).toHaveTextContent("Alder Co");
+      expect(second).toHaveTextContent("2 charges not yet invoiced");
+      expect(second).toHaveTextContent("$8.50");
+      expect(screen.getByRole("link", { name: /go to billing to invoice/i })).toHaveAttribute(
+        "href",
+        "/billing"
+      );
+    });
+
+    it("says so when nothing is waiting", async () => {
+      renderHomePage();
+      expect(await screen.findByText(/nothing is waiting to be invoiced/i)).toBeInTheDocument();
+    });
+  });
+
+  it("uses plain-language words, not developer or accounting jargon", async () => {
+    listLowStockMock.mockResolvedValue([toiletPaperLow()]);
+    listUnbilledMock.mockResolvedValue([unbilledLine("a", "Alder Co", "10", "l1")]);
+    getAllSkusMock.mockResolvedValue([tp24]);
+    const { container } = renderHomePage();
+    await screen.findByRole("list", { name: /items running low/i });
+    const text = container.textContent || "";
+    expect(text).not.toMatch(/reorder|\bSKU|on hand|unbilled|replenish|base unit|par level/i);
   });
 });

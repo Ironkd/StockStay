@@ -1,9 +1,9 @@
 # Stock Stay — Requirements & Domain Specification
 
-**Version:** 1.13 (Billing UX: invoice a client any time, tax per client, invoices grouped by client; builds on 1.12 units/currency/wording, 1.11 Properties UX and 1.10 Stock UX overhaul)  
+**Version:** 1.14 (Home UX: Running low and Waiting to be invoiced lists, low-stock alert explained in single items, feedback delivery made visible; builds on 1.13 Billing UX, 1.12 units/currency/wording, 1.11 Properties UX and 1.10 Stock UX overhaul)  
 **Status:** Ready for implementation planning  
 **Audience:** David (product owner), development agents, QA  
-**Last updated:** 2026-08-03
+**Last updated:** 2026-12-12
 
 ---
 
@@ -576,7 +576,7 @@ Each operation is documented with: **preconditions**, **steps**, **postcondition
 |---|---|
 | **Preconditions** | User has inventory or stock-locations page access |
 | **Steps** | Browse locations; view supply-item groups; set `LocationSupplyThreshold` reorder on a group; see low badge when on-hand base ≤ reorderPoint (and point > 0) |
-| **Postconditions** | Read-only + editable thresholds; Home / Shopping List show location supply-item lows |
+| **Postconditions** | Read-only + editable thresholds; Home (**Running low** list: item, location, in stock with its packs, alert level, usual buy, **Receive** link; most urgent first) / Shopping List show location supply-item lows. The alert is in **single items** (a pack of 24 counts as 24); the Edit item dialog says so and gives the number to type for "2 packs". An item with no alert set (0) never shows as low |
 | **Audit** | Threshold updatedAt |
 | **Billing** | None |
 
@@ -953,7 +953,7 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E1-7 | As a super admin, I want to view and fix customer data, so that I can provide support. | `[new]` |
 | E1-8 | As a user, I want email verification and password reset, so that my account is secure. | `[existing]` |
 | E1-9 | As an org owner who downgrades, I want existing data preserved while new creates are blocked when over limit, so that I don't lose work. | `[new]` |
-| E1-10 | As a user, I want an easy way to send feedback or report a bug from the app, so that the team can improve Stock Stay. | `[new]` |
+| E1-10 | As a user, I want an easy way to send feedback or report a bug from the app, so that the team can improve Stock Stay. Messages go to `SUPPORT_EMAIL` (default support@stockstay.com) via Resend or SMTP; if nothing can deliver them the sender is told plainly, never a false "sent". | `[new]` |
 
 ### E2: Stock locations and supply catalogue
 
@@ -1289,3 +1289,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.11 | 2026-12-05 | Probable | Properties UX (David’s feedback): property page split into Overview (Replenish, unbilled lines, recent moves) and Settings (details, linked locations with unlink, usual items, archive) with `?tab=` URL state; `POST /api/properties/bulk` + grid; `POST /api/properties/:id/supply-items/bulk` + picker with copy-from-property; `QuantityField` (unit inside the box + pack hints; litres spelled out); Replenish lists the property’s usual items first; sparing-decimals policy applied app-wide incl. invoices/PDF/email/CSV (§9.1); stories E3-8–E3-10, E5-11 |
 | 1.12 | 2026-12-10 | Probable | Units, currency and wording (David’s “Things to check”): team setting for Metric / US / Both measurements (new units fl oz, gal, oz, lb; no conversion); team currency USD / CAD (plain “$” in the app, code on PDFs, `Invoice.currency` fixed at creation); one plain-language vocabulary applied to screens, errors, invoice lines, CSV headers, PDF and email (§9.2, §9.3); `FormField` help line instead of tooltips; stories E5-12–E5-14 |
 | 1.13 | 2026-12-11 | Probable | Billing UX (David’s notes): invoices are made on demand ("Invoice now" per client or "Invoice a client"), replacing "Create draft invoices", "Create invoice" and the nightly auto-drafts; billing frequency becomes a "Due to invoice" reminder; invoice number auto-filled (per-year; gaps never refilled); tax rate and name per client, copied to the invoice and shown as "HST (13%)"; charges and invoices grouped by client with a status filter; typed lines and leave-for-later charges; charges released when a draft is deleted or an invoice voided (plus repair migration); stories E6-11–E6-15, BILL-1/BILL-1a, BR-8a |
+| 1.14 | 2026-12-12 | Probable | Home UX (David’s feedback): Home shows a **Running low** list (item, location, in stock with its packs, alert, usual buy, Receive link) and **Waiting to be invoiced** by client in place of the by-category chart; Home no longer sticks on "loading" under React StrictMode (dev); low-stock list computed in one query and sorted most urgent first; Edit item explains the alert counts single items (pack of 24 = 24) with the number to type for 2 packs; Stock view says "low-stock alert at N" (was "low below N", wrong at exactly N). Feedback: destination is now `SUPPORT_EMAIL` (default support@stockstay.com); on a deployed server with no Resend/SMTP the form reports a clear error instead of a false "Message sent"; staging messages are subject-tagged `[staging]`; shared `sendContactMessage` gives friendly errors (no raw network/URL text); 5,000-character cap |

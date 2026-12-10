@@ -17,7 +17,7 @@ Frontend: `npm test -- --run` from repo root.
 | E1-7 | covered | `e1-access.test.js` AdminJS 404 when unset |
 | E1-8 | covered | `e1-access.test.js` verify-email |
 | E1-9 | covered | `e1-access.test.js` PLAN_LIMIT; `tests/unit/planConfig.test.js` |
-| E1-10 | covered | `e1-access.test.js` `/api/contact`; `Layout.test.tsx` |
+| E1-10 | covered | `e1-access.test.js` `/api/contact`; `server/tests/api/feedback-contact.test.js` (plain errors, no false "sent", length cap); `server/tests/unit/supportEmail.test.js` (destination `SUPPORT_EMAIL`, Resend/SMTP, no-provider on a deployed server); `src/services/contactApi.test.ts`; `Layout.test.tsx` (sent / couldn't-send messages) |
 | E2-1 | covered | `e2-catalogue.test.js` |
 | E2-2 | covered | `e2-catalogue.test.js` |
 | E2-3 | covered | `e2-catalogue.test.js` |
@@ -29,14 +29,14 @@ Frontend: `npm test -- --run` from repo root.
 | E2-9 | covered | `e2-catalogue.test.js` |
 | E2-10 | covered | `e2-catalogue.test.js` (API); `src/components/stock/AdjustStockModal.test.tsx` and `LocationStockView.test.tsx` (UI: recount/remove/add, reasons, validation) |
 | E2-11 | covered | `e2-catalogue.test.js` archive |
-| E2-12 | covered | `e2-catalogue.test.js` low-stock |
+| E2-12 | covered | `e2-catalogue.test.js` low-stock; `server/tests/api/low-stock.test.js` (packs x pack size e.g. TP 24, mixed pack sizes, boundary, per location, no alert, archived, team isolation, most urgent first); `EditItemModal.test.tsx` (alert counts single items) |
 | E2-13 | covered | `server/tests/api/stock-ux-overhaul.test.js` (bulk supply items: dedupe, plan limit); `src/data/commonSupplyItems.test.ts`; `LocationStockView.test.tsx` (empty-state flow) |
 | E2-14 | covered | `stock-ux-overhaul.test.js` (category canonicalisation); `src/components/ui/Combobox.test.tsx`; `src/utils/units.test.ts` (`buildCategoryOptions`) |
 | E3-1 | covered | `e3-e5-stock-flow.test.js` |
 | E3-2 | covered | `e3-e5-stock-flow.test.js` |
 | E3-3 | covered | via unbilled + property flows in E5/E6 |
 | E3-4 | n/a-removed | asserted removed in `e3-e5-stock-flow.test.js` |
-| E3-5 | covered | low-stock E2-12 / E7-3 |
+| E3-5 | covered | low-stock E2-12 / E7-3; Home **Running low** and **Waiting to be invoiced**: `src/pages/HomePage.test.tsx` (incl. React StrictMode regression), `src/utils/homeSummary.test.ts` |
 | E3-6 | covered | `e3-e5-stock-flow.test.js` transfer |
 | E3-7 | covered | `e3-e5-stock-flow.test.js` markup |
 | E3-8 | covered | `src/pages/PropertyDetailPage.test.tsx` (Overview vs Settings, URL state, permissions, plain quantities) |
