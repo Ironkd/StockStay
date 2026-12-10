@@ -108,4 +108,15 @@ export function rateText(value, currency = "USD") {
   return `${n < 0 ? "-" : ""}${symbol}${unitRateStr(Math.abs(n))}`;
 }
 
+/**
+ * What the tax line is called: "HST (13%)", "Tax (5%)", or just "Tax" when there is no rate.
+ * The rate is the percent typed by a person, so 13 reads "13%" and 9.975 reads "9.975%".
+ */
+export function taxHeading(invoice) {
+  const label = String(invoice?.taxLabel ?? "").trim() || "Tax";
+  const rate = Number(invoice?.taxRate);
+  if (!Number.isFinite(rate) || rate <= 0) return label;
+  return `${label} (${new Decimal(rate).toDecimalPlaces(4).toString()}%)`;
+}
+
 export { Decimal };

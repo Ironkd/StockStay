@@ -117,6 +117,12 @@ describe("US units", () => {
 });
 
 describe("Invoice currency", () => {
+  const invoiceClient = (scenario) =>
+    request(app)
+      .post("/api/billing/invoices")
+      .set(authHeader(scenario.token))
+      .send({ clientId: scenario.client.id });
+
   async function seedUnbilledCharge() {
     const scenario = await createStockScenario();
     await prisma.client.update({ where: { id: scenario.client.id }, data: { billingFrequency: "weekly" } });
@@ -149,11 +155,8 @@ describe("Invoice currency", () => {
   it("is written on the draft when it's created, so changing the team setting later never relabels it", async () => {
     const scenario = await seedUnbilledCharge();
     await patchTeam(scenario, { currency: "CAD" });
-    const gen = await request(app)
-      .post("/api/billing/generate-drafts")
-      .set(authHeader(scenario.token))
-      .send({});
-    expect([200, 201]).toContain(gen.status);
+    const gen = await invoiceClient(scenario);
+    expect(gen.status).toBe(201);
 
     const before = await get(scenario, "/api/invoices");
     expect(before.body.length).toBeGreaterThan(0);
@@ -166,7 +169,7 @@ describe("Invoice currency", () => {
 
   it("is US dollars for a team that never chose", async () => {
     const scenario = await seedUnbilledCharge();
-    await request(app).post("/api/billing/generate-drafts").set(authHeader(scenario.token)).send({});
+    await invoiceClient(scenario);
     const list = await get(scenario, "/api/invoices");
     expect(list.body.length).toBeGreaterThan(0);
     for (const inv of list.body) expect(inv.currency).toBe("USD");
@@ -174,7 +177,7 @@ describe("Invoice currency", () => {
 
   it("describes what was delivered in plain words, without repeating the item name", async () => {
     const scenario = await seedUnbilledCharge();
-    await request(app).post("/api/billing/generate-drafts").set(authHeader(scenario.token)).send({});
+    await invoiceClient(scenario);
     const list = await get(scenario, "/api/invoices");
     const line = list.body[0].lines[0];
     expect(line.description).toMatch(/^Supplies delivered: /);

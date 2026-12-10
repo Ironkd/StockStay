@@ -4,7 +4,7 @@
  */
 
 import nodemailer from "nodemailer";
-import { trimQty, moneyText, rateText } from "./decimalUtil.js";
+import { trimQty, moneyText, rateText, taxHeading } from "./decimalUtil.js";
 import { normalizeCurrency } from "./regionalSettings.js";
 
 const APP_URL = process.env.APP_URL || "http://localhost:5173";
@@ -193,7 +193,7 @@ function buildInvoiceEmailHtml(invoice, team = null) {
       </table>
       <div style="text-align:right;padding-top:16px;border-top:2px solid #e2e8f0;">
         <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>Subtotal:</strong> ${moneyText(subtotal, currency)}</p>
-        <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>Tax:</strong> ${moneyText(tax, currency)}</p>
+        <p style="margin:0 0 6px;font-size:14px;color:#475569;"><strong>${escapeHtml(taxHeading(invoice))}:</strong> ${moneyText(tax, currency)}</p>
         <p style="margin:16px 0 0;font-size:1.25rem;font-weight:700;color:${branding.accentColor};">Total: ${moneyText(total, currency)}</p>
       </div>
       ${notes}
@@ -236,7 +236,7 @@ export async function sendInvoiceEmail(to, clientName, invoice, team = null, pdf
     Array.isArray(invoice.lines) && invoice.lines.length > 0
       ? invoice.lines.map((i) => `${i.description} × ${trimQty(i.quantity)} = ${moneyText(i.amount, currency)}`).join("\n")
       : (invoice.items || []).map((i) => `${i.name} × ${trimQty(i.quantity)} = ${moneyText(i.total, currency)}`).join("\n");
-  const text = `Invoice ${invoice.invoiceNumber}\n\n${clientName}\nDate: ${invoice.date}\nDue: ${invoice.dueDate}\n\nItems:\n${itemList}\n\nSubtotal: ${moneyText(invoice.subtotal ?? 0, currency)}\nTax: ${moneyText(invoice.tax ?? 0, currency)}\nTotal: ${moneyText(invoice.total ?? 0, currency)}\n\n— Stock Stay`;
+  const text = `Invoice ${invoice.invoiceNumber}\n\n${clientName}\nDate: ${invoice.date}\nDue: ${invoice.dueDate}\n\nItems:\n${itemList}\n\nSubtotal: ${moneyText(invoice.subtotal ?? 0, currency)}\n${taxHeading(invoice)}: ${moneyText(invoice.tax ?? 0, currency)}\nTotal: ${moneyText(invoice.total ?? 0, currency)}\n\n— Stock Stay`;
 
   const attachments = [];
   if (pdfBuffer && Buffer.isBuffer(pdfBuffer)) {

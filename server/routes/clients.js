@@ -1,4 +1,5 @@
 import { clientOps } from "../db.js";
+import { ClientBillingError, normalizeClientTax } from "../clientBilling.js";
 
 /**
  * @param {import("express").Express} app
@@ -69,9 +70,16 @@ app.post("/api/clients", authenticateToken, requireWriteAccess, async (req, res)
     if (!currentUser?.teamId) {
       return res.status(403).json({ message: "Your account isn't part of a team yet." });
     }
-    const newClient = await clientOps.create({ ...req.body, teamId: currentUser.teamId });
+    const newClient = await clientOps.create({
+      ...req.body,
+      ...normalizeClientTax(req.body),
+      teamId: currentUser.teamId,
+    });
     res.status(201).json(newClient);
   } catch (error) {
+    if (error instanceof ClientBillingError) {
+      return res.status(400).json({ message: error.message });
+    }
     console.error("Error creating client:", error);
     res.status(500).json({ message: "Something went wrong. Please try again." });
   }
@@ -93,9 +101,15 @@ app.put("/api/clients/:id", authenticateToken, requireWriteAccess, async (req, r
       return res.status(404).json({ message: "Client not found" });
     }
 
-    const updatedClient = await clientOps.update(req.params.id, req.body);
+    const updatedClient = await clientOps.update(req.params.id, {
+      ...req.body,
+      ...normalizeClientTax(req.body),
+    });
     res.json(updatedClient);
   } catch (error) {
+    if (error instanceof ClientBillingError) {
+      return res.status(400).json({ message: error.message });
+    }
     console.error("Error updating client:", error);
     res.status(500).json({ message: "Something went wrong. Please try again." });
   }

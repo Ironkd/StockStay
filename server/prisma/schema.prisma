@@ -383,6 +383,10 @@ model Client {
   notes                    String          @default("")
   defaultMarkupPercentage  Decimal         @default(0) @db.Decimal(9, 4)
   billingFrequency         BillingFrequency @default(monthly_eom)
+  /// Sales tax added to this client's invoices (percent). Null = no tax.
+  taxRate                  Decimal?        @db.Decimal(9, 4)
+  /// What the tax is called on the invoice, e.g. "HST". Optional.
+  taxLabel                 String?
   createdAt                DateTime        @default(now())
   updatedAt                DateTime        @updatedAt
 
@@ -473,6 +477,8 @@ model Invoice {
   billingPeriodStart  DateTime?
   billingPeriodEnd    DateTime?
   taxRate             Decimal   @default(0) @db.Decimal(9, 4)
+  /// Tax name shown next to the rate (e.g. "HST"), copied from the client when the invoice is made.
+  taxLabel            String?
   subtotal            Decimal   @default(0) @db.Decimal(12, 2)
   tax                 Decimal   @default(0) @db.Decimal(12, 2)
   total               Decimal   @default(0) @db.Decimal(12, 2)

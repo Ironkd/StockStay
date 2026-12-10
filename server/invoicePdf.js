@@ -3,7 +3,7 @@
  */
 
 import PDFDocument from "pdfkit";
-import { trimQty, unitRateStr } from "./decimalUtil.js";
+import { trimQty, unitRateStr, taxHeading } from "./decimalUtil.js";
 
 const DEFAULT_INVOICE_CURRENCY =
   process.env.DEFAULT_INVOICE_CURRENCY || process.env.DEFAULT_CURRENCY || "USD";
@@ -272,7 +272,7 @@ export function buildInvoicePdf(invoice, brandingSource = null) {
       align: "right",
     });
     doc.y += 14;
-    doc.text(`Tax: ${formatMoney(invoice?.tax, currencyCode)}`, 350, doc.y, {
+    doc.text(`${taxHeading(invoice)}: ${formatMoney(invoice?.tax, currencyCode)}`, 350, doc.y, {
       width: 200,
       align: "right",
     });

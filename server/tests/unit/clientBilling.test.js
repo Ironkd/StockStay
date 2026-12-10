@@ -94,7 +94,7 @@ describe("clientBilling CSV helpers (E6-6)", () => {
       },
     ]);
     expect(csv.split("\n")[0]).toBe(
-      "Invoice number,Client,Status,Date,Due date,Period start,Period end,Property,Description,Quantity,Price each,Amount,Tax,Total"
+      "Invoice number,Client,Status,Date,Due date,Period start,Period end,Property,Description,Quantity,Price each,Amount,Tax name,Tax,Total"
     );
   });
 });
@@ -104,9 +104,14 @@ describe("clientBilling invoice numbering", () => {
     const attemptedNumbers = [];
     const teamId = "team-1";
     const year = new Date().getFullYear();
+    // Two numbers already used this year (plus an old-style one that must be ignored)
     const tx = {
       invoice: {
-        count: async () => 2,
+        findMany: async () => [
+          { invoiceNumber: `INV-${year}-0001` },
+          { invoiceNumber: `INV-${year}-0002` },
+          { invoiceNumber: `INV-${year}-ABC` },
+        ],
       },
     };
 
@@ -130,5 +135,33 @@ describe("clientBilling invoice numbering", () => {
       `INV-${year}-0004`,
     ]);
     expect(created.invoiceNumber).toBe(`INV-${year}-0004`);
+  });
+});
+
+describe("clientBilling invoice numbering by year", () => {
+  const year = new Date().getFullYear();
+  const numbersFrom = (existing) => ({
+    invoice: { findMany: async () => existing.map((invoiceNumber) => ({ invoiceNumber })) },
+  });
+
+  it("starts at 0001 when nothing has been used this year", async () => {
+    let first = null;
+    await createInvoiceWithRetry("t", async (n) => (first = n), { tx: numbersFrom([]) });
+    expect(first).toBe(`INV-${year}-0001`);
+  });
+
+  it("goes one above the highest used number, so a deleted invoice's number is never reused", async () => {
+    let next = null;
+    // 0001 and 0003 exist; 0002 was deleted. The next number must be 0004, not 0002.
+    await createInvoiceWithRetry("t", async (n) => (next = n), {
+      tx: numbersFrom([`INV-${year}-0001`, `INV-${year}-0003`]),
+    });
+    expect(next).toBe(`INV-${year}-0004`);
+  });
+
+  it("only counts the current year, so numbering restarts each January", async () => {
+    let next = null;
+    await createInvoiceWithRetry("t", async (n) => (next = n), { tx: numbersFrom([`INV-${year - 1}-0099`]) });
+    expect(next).toBe(`INV-${year}-0001`);
   });
 });

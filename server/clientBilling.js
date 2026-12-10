@@ -1,12 +1,12 @@
 /**
- * Scheduled client billing engine (Appendix A #7).
- * Period math in Team.billingTimezone; drafts from unbilled ReplenishmentLines.
+ * Client billing: invoices are made on demand from a client's not-yet-invoiced charges.
+ * Period math (Team.billingTimezone) only decides when a client is "due" to be invoiced.
  */
 
 import { DateTime } from "luxon";
 import { prisma } from "./db.js";
 import { normalizeCurrency } from "./regionalSettings.js";
-import { moneyStr, qtyStr, Decimal, trimQty, money2, unitRateStr } from "./decimalUtil.js";
+import { moneyStr, qtyStr, Decimal, trimQty, money2, unitRateStr, taxHeading } from "./decimalUtil.js";
 
 const MONEY_DP = 4;
 
@@ -188,11 +188,26 @@ function invoiceSequenceFromNumber(invoiceNumber) {
   return match ? Number(match[1]) : 1;
 }
 
+/**
+ * INV-{year}-{0001…}: one above the highest number already used this year, so deleting an
+ * invoice never reuses a number and the count starts again each January.
+ * Hand-typed numbers in other formats are ignored.
+ */
 async function nextInvoiceNumber(teamId, tx = prisma, { minSequence = 1 } = {}) {
-  const count = await tx.invoice.count({ where: { teamId } });
-  const sequence = Math.max(count + 1, minSequence);
   const year = new Date().getFullYear();
-  return `INV-${year}-${String(sequence).padStart(4, "0")}`;
+  const prefix = `INV-${year}-`;
+  const rows = await tx.invoice.findMany({
+    where: { teamId, invoiceNumber: { startsWith: prefix } },
+    select: { invoiceNumber: true },
+  });
+  let highest = 0;
+  for (const row of rows) {
+    if (!String(row.invoiceNumber).startsWith(prefix)) continue;
+    const rest = String(row.invoiceNumber).slice(prefix.length);
+    if (/^\d+$/.test(rest)) highest = Math.max(highest, Number(rest));
+  }
+  const sequence = Math.max(highest + 1, minSequence);
+  return `${prefix}${String(sequence).padStart(4, "0")}`;
 }
 
 async function withRetrySavepoint(tx, attempt, work) {
@@ -237,49 +252,6 @@ export async function createInvoiceWithRetry(teamId, createInvoice, { tx = prism
 }
 
 /**
- * Unbilled billable lines for a client whose replenishment falls in [start, end).
- */
-async function loadUnbilledLinesForPeriod(teamId, clientId, periodStart, periodEnd) {
-  return prisma.replenishmentLine.findMany({
-    where: {
-      invoiced: false,
-      billable: true,
-      replenishment: {
-        teamId,
-        createdAt: { gte: periodStart, lt: periodEnd },
-        property: { clientId },
-      },
-    },
-    include: {
-      sku: { select: { id: true, name: true } },
-      supplyItem: { select: { id: true, name: true } },
-      replenishment: {
-        select: {
-          id: true,
-          direction: true,
-          createdAt: true,
-          propertyId: true,
-          property: { select: { id: true, name: true, clientId: true } },
-        },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-}
-
-async function invoiceExistsForPeriod(teamId, clientId, periodStart, periodEnd) {
-  const existing = await prisma.invoice.findFirst({
-    where: {
-      teamId,
-      clientId,
-      billingPeriodStart: periodStart,
-      billingPeriodEnd: periodEnd,
-    },
-  });
-  return Boolean(existing);
-}
-
-/**
  * What the client reads on the invoice: "Supplies delivered: Toilet paper (Kirkland, pack of 40)".
  * Auto-named packs already start with the item name, so it isn't repeated.
  */
@@ -294,168 +266,373 @@ export function buildLineDescription(rl) {
   return `${prefix}: ${label}`;
 }
 
+const TAX_LABEL_MAX = 20;
+const CUSTOM_DESCRIPTION_MAX = 200;
+const DEFAULT_DUE_DAYS = 14;
+
 /**
- * Generate draft invoices for a team (all due closed periods with unbilled lines).
+ * Check a tax rate typed by a person. Blank means "no tax" (null).
+ * @returns {Decimal|null}
  */
-export async function generateDraftInvoicesForTeam(teamId, { clientId = null, asOf = new Date() } = {}) {
+export function parseTaxRate(value) {
+  if (value === undefined || value === null || String(value).trim() === "") return null;
+  let rate;
+  try {
+    rate = new Decimal(String(value).trim());
+  } catch {
+    throw new ClientBillingError("Tax rate must be a number, like 13.", "VALIDATION");
+  }
+  if (!rate.isFinite()) {
+    throw new ClientBillingError("Tax rate must be a number, like 13.", "VALIDATION");
+  }
+  if (rate.lt(0) || rate.gt(100)) {
+    throw new ClientBillingError("Tax rate must be between 0 and 100.", "VALIDATION");
+  }
+  return rate;
+}
+
+/** Blank means "no name" (null). */
+export function parseTaxLabel(value) {
+  if (value === undefined || value === null) return null;
+  const label = String(value).trim();
+  if (!label) return null;
+  if (label.length > TAX_LABEL_MAX) {
+    throw new ClientBillingError(`Tax name can be up to ${TAX_LABEL_MAX} characters.`, "VALIDATION");
+  }
+  return label;
+}
+
+/**
+ * Clean the tax fields of a client form. Only touches fields that were sent.
+ * @returns {{taxRate?: string|null, taxLabel?: string|null}}
+ */
+export function normalizeClientTax(body = {}) {
+  const out = {};
+  if (body.taxRate !== undefined) {
+    const rate = parseTaxRate(body.taxRate);
+    out.taxRate = rate ? rate.toString() : null;
+  }
+  if (body.taxLabel !== undefined) {
+    out.taxLabel = parseTaxLabel(body.taxLabel);
+  }
+  return out;
+}
+
+function isoDateOrThrow(value, label) {
+  const parsed = DateTime.fromISO(String(value), { zone: "utc" });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value)) || !parsed.isValid) {
+    throw new ClientBillingError(`${label} must be a date.`, "VALIDATION");
+  }
+  return parsed.toISODate();
+}
+
+function normalizeCustomLines(customLines) {
+  if (customLines === undefined || customLines === null) return [];
+  if (!Array.isArray(customLines)) {
+    throw new ClientBillingError("Extra lines must be a list.", "VALIDATION");
+  }
+  return customLines.map((line, index) => {
+    const description = String(line?.description ?? "").trim();
+    if (!description) {
+      throw new ClientBillingError(`Line ${index + 1} needs a description.`, "VALIDATION");
+    }
+    if (description.length > CUSTOM_DESCRIPTION_MAX) {
+      throw new ClientBillingError(
+        `Line ${index + 1}'s description can be up to ${CUSTOM_DESCRIPTION_MAX} characters.`,
+        "VALIDATION"
+      );
+    }
+    let quantity;
+    let unitPrice;
+    try {
+      quantity = new Decimal(String(line?.quantity ?? 1));
+      unitPrice = new Decimal(String(line?.unitPrice ?? 0));
+    } catch {
+      throw new ClientBillingError(`Line ${index + 1} needs a quantity and a price that are numbers.`, "VALIDATION");
+    }
+    if (!quantity.isFinite() || !unitPrice.isFinite() || quantity.lte(0)) {
+      throw new ClientBillingError(`Line ${index + 1} needs a quantity above zero and a price.`, "VALIDATION");
+    }
+    return {
+      description,
+      quantity,
+      unitPrice,
+      amount: quantity.mul(unitPrice).toDecimalPlaces(2, Decimal.ROUND_HALF_UP),
+    };
+  });
+}
+
+function chargesUnavailable() {
+  return new ClientBillingError(
+    "Some of these charges were just invoiced. Refresh and try again.",
+    "CHARGES_ALREADY_INVOICED"
+  );
+}
+
+function duplicateNumber(invoiceNumber) {
+  return new ClientBillingError(
+    `Invoice number ${invoiceNumber} is already used. Pick a different number.`,
+    "DUPLICATE_INVOICE_NUMBER"
+  );
+}
+
+/** The number a new invoice would get right now (the form shows it; it's re-checked on save). */
+export async function suggestInvoiceNumber(teamId) {
+  return nextInvoiceNumber(teamId);
+}
+
+/**
+ * Make one draft invoice for a client, right now, outside any billing cycle.
+ *
+ * It holds the client's not-yet-invoiced charges (all of them, or just `replenishmentLineIds`)
+ * plus any extra typed lines. The charges are claimed in the same transaction, so a charge can
+ * never end up on two invoices.
+ *
+ * Tax starts as the client's tax rate and name unless `taxRate` / `taxLabel` are sent.
+ * `allowedPropertyIds` (null = all) limits charges for property-restricted team members.
+ */
+export async function createInvoiceForClient(
+  teamId,
+  {
+    clientId,
+    replenishmentLineIds,
+    customLines,
+    date,
+    dueDate,
+    taxRate,
+    taxLabel,
+    invoiceNumber,
+    notes,
+    allowedPropertyIds = null,
+  } = {}
+) {
   const team = await prisma.team.findUnique({ where: { id: teamId } });
   if (!team) {
     throw new ClientBillingError("We couldn't find your account.", "NOT_FOUND");
   }
+  const client = clientId ? await prisma.client.findFirst({ where: { id: clientId, teamId } }) : null;
+  if (!client) {
+    throw new ClientBillingError("Choose a client to invoice.", "NOT_FOUND");
+  }
   const zone = resolveTimezone(team.billingTimezone);
 
-  const clients = await prisma.client.findMany({
-    where: {
-      teamId,
-      ...(clientId ? { id: clientId } : {}),
-    },
-  });
+  const issueDate = date ? isoDateOrThrow(date, "Invoice date") : DateTime.now().setZone(zone).toISODate();
+  const due = dueDate
+    ? isoDateOrThrow(dueDate, "Due date")
+    : DateTime.fromISO(issueDate, { zone: "utc" }).plus({ days: DEFAULT_DUE_DAYS }).toISODate();
 
-  const created = [];
-  const skipped = [];
+  const explicitRate = parseTaxRate(taxRate);
+  const rate = explicitRate ?? (taxRate === undefined && client.taxRate != null ? new Decimal(client.taxRate) : new Decimal(0));
+  const label = taxLabel !== undefined ? parseTaxLabel(taxLabel) : parseTaxLabel(client.taxLabel);
 
-  for (const client of clients) {
-    const frequency = client.billingFrequency || "monthly_eom";
-    const periods = listClosedPeriods(frequency, {
-      zone,
-      teamCreatedAt: team.createdAt,
-      asOf,
-      maxPeriods: 12,
-    });
+  const extras = normalizeCustomLines(customLines);
 
-    for (const period of periods) {
-      if (await invoiceExistsForPeriod(teamId, client.id, period.start, period.end)) {
-        skipped.push({
-          clientId: client.id,
-          reason: "invoice_exists",
-          periodStart: period.start.toISOString(),
-          periodEnd: period.end.toISOString(),
-        });
-        continue;
-      }
-
-      const unbilled = await loadUnbilledLinesForPeriod(
-        teamId,
-        client.id,
-        period.start,
-        period.end
-      );
-      if (unbilled.length === 0) continue;
-
-      const invoice = await prisma.$transaction(async (tx) => {
-        // Re-check inside tx
-            const exists = await tx.invoice.findFirst({
-              where: {
-                teamId,
-                clientId: client.id,
-                billingPeriodStart: period.start,
-                billingPeriodEnd: period.end,
-              },
-            });
-            if (exists) return null;
-
-            let subtotal = new Decimal(0);
-            const lineData = [];
-            let sortOrder = 0;
-            for (const rl of unbilled) {
-              const amount = new Decimal(rl.billBackAmount);
-              subtotal = subtotal.add(amount);
-              const qty = new Decimal(rl.baseQtyDeployed).abs();
-              const unitPrice =
-                qty.gt(0) ? amount.div(qty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP) : new Decimal(0);
-              lineData.push({
-                propertyId: rl.replenishment.propertyId,
-                replenishmentLineId: rl.id,
-                description: buildLineDescription(rl),
-                quantity: qty,
-                unitPrice,
-                amount,
-                sortOrder: sortOrder++,
-              });
-            }
-
-            const taxRate = new Decimal(0);
-            const taxAmount = subtotal
-              .mul(taxRate)
-              .div(100)
-              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-            const total = subtotal.add(taxAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-
-            const issueDate = DateTime.fromJSDate(period.end, { zone: "utc" })
-              .setZone(zone)
-              .toISODate();
-            const dueDate = DateTime.fromJSDate(period.end, { zone: "utc" })
-              .setZone(zone)
-              .plus({ days: 14 })
-              .toISODate();
-
-            const inv = await createInvoiceWithRetry(
-              teamId,
-              (invoiceNumber) =>
-                tx.invoice.create({
-                  data: {
-                    teamId,
-                    invoiceNumber,
-                    clientId: client.id,
-                    clientName: client.name,
-                    date: issueDate,
-                    dueDate,
-                    items: "[]",
-                    billingPeriodStart: period.start,
-                    billingPeriodEnd: period.end,
-                    taxRate,
-                    subtotal: subtotal.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
-                    tax: taxAmount.toFixed(2),
-                    total: total.toFixed(2),
-                    status: "draft",
-                    notes: "",
-                    currency: normalizeCurrency(team.currency),
-                    lines: {
-                      create: lineData.map((l) => ({
-                        propertyId: l.propertyId,
-                        replenishmentLineId: l.replenishmentLineId,
-                        description: l.description,
-                        quantity: l.quantity,
-                        unitPrice: l.unitPrice,
-                        amount: l.amount,
-                        sortOrder: l.sortOrder,
-                      })),
-                    },
-                  },
-                  include: invoiceInclude,
-                }),
-              { tx }
-            );
-
-            await tx.replenishmentLine.updateMany({
-              where: { id: { in: unbilled.map((l) => l.id) } },
-              data: { invoiced: true },
-            });
-
-            return inv;
-          });
-
-      if (invoice) {
-        created.push(mapInvoice(invoice));
-      }
+  let wantedIds = null;
+  if (replenishmentLineIds !== undefined && replenishmentLineIds !== null) {
+    if (!Array.isArray(replenishmentLineIds)) {
+      throw new ClientBillingError("Charges must be a list.", "VALIDATION");
     }
+    wantedIds = [...new Set(replenishmentLineIds.map(String))];
   }
 
-  return { created, skipped, count: created.length };
+  const trimmedNumber = typeof invoiceNumber === "string" ? invoiceNumber.trim() : "";
+  if (trimmedNumber.length > 60) {
+    throw new ClientBillingError("Invoice number can be up to 60 characters.", "VALIDATION");
+  }
+
+  const charges =
+    wantedIds && wantedIds.length === 0
+      ? []
+      : await prisma.replenishmentLine.findMany({
+          where: {
+            invoiced: false,
+            billable: true,
+            ...(wantedIds ? { id: { in: wantedIds } } : {}),
+            replenishment: {
+              teamId,
+              property: { clientId: client.id },
+              ...(allowedPropertyIds ? { propertyId: { in: allowedPropertyIds } } : {}),
+            },
+          },
+          include: {
+            sku: { select: { id: true, name: true } },
+            supplyItem: { select: { id: true, name: true } },
+            replenishment: { select: { id: true, direction: true, createdAt: true, propertyId: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        });
+
+  if (wantedIds && charges.length !== wantedIds.length) {
+    throw chargesUnavailable();
+  }
+  if (charges.length === 0 && extras.length === 0) {
+    throw new ClientBillingError("There's nothing to invoice yet. Tick a charge or add a line.", "VALIDATION");
+  }
+
+  let subtotal = new Decimal(0);
+  const lineData = [];
+  let sortOrder = 0;
+  for (const rl of charges) {
+    const amount = new Decimal(rl.billBackAmount);
+    subtotal = subtotal.add(amount);
+    const qty = new Decimal(rl.baseQtyDeployed).abs();
+    lineData.push({
+      propertyId: rl.replenishment.propertyId,
+      replenishmentLineId: rl.id,
+      description: buildLineDescription(rl),
+      quantity: qty,
+      unitPrice: qty.gt(0) ? amount.div(qty).toDecimalPlaces(6, Decimal.ROUND_HALF_UP) : new Decimal(0),
+      amount,
+      sortOrder: sortOrder++,
+    });
+  }
+  for (const extra of extras) {
+    subtotal = subtotal.add(extra.amount);
+    lineData.push({
+      propertyId: null,
+      replenishmentLineId: null,
+      description: extra.description,
+      quantity: extra.quantity,
+      unitPrice: extra.unitPrice,
+      amount: extra.amount,
+      sortOrder: sortOrder++,
+    });
+  }
+
+  subtotal = subtotal.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const taxAmount = subtotal.mul(rate).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const total = subtotal.add(taxAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+  const dates = charges.map((rl) => new Date(rl.replenishment.createdAt).getTime());
+  const periodStart = dates.length ? new Date(Math.min(...dates)) : null;
+  const periodEnd = dates.length ? new Date(Math.max(...dates)) : null;
+
+  if (trimmedNumber) {
+    const taken = await prisma.invoice.findFirst({ where: { teamId, invoiceNumber: trimmedNumber } });
+    if (taken) throw duplicateNumber(trimmedNumber);
+  }
+
+  try {
+    const invoice = await prisma.$transaction(async (tx) => {
+      if (charges.length > 0) {
+        const claimed = await tx.replenishmentLine.updateMany({
+          where: { id: { in: charges.map((c) => c.id) }, invoiced: false, billable: true },
+          data: { invoiced: true },
+        });
+        if (claimed.count !== charges.length) {
+          throw chargesUnavailable();
+        }
+      }
+
+      const create = (number) =>
+        tx.invoice.create({
+          data: {
+            teamId,
+            invoiceNumber: number,
+            clientId: client.id,
+            clientName: client.name,
+            date: issueDate,
+            dueDate: due,
+            items: "[]",
+            billingPeriodStart: periodStart,
+            billingPeriodEnd: periodEnd,
+            taxRate: rate,
+            taxLabel: label,
+            subtotal: subtotal.toFixed(2),
+            tax: taxAmount.toFixed(2),
+            total: total.toFixed(2),
+            status: "draft",
+            notes: typeof notes === "string" ? notes : "",
+            currency: normalizeCurrency(team.currency),
+            lines: { create: lineData },
+          },
+          include: invoiceInclude,
+        });
+
+      return trimmedNumber ? create(trimmedNumber) : createInvoiceWithRetry(teamId, create, { tx });
+    });
+    return mapInvoice(invoice);
+  } catch (error) {
+    if (error instanceof ClientBillingError) throw error;
+    if (error?.code === "P2002") {
+      const target = Array.isArray(error?.meta?.target) ? error.meta.target : [];
+      if (target.includes("replenishmentLineId")) throw chargesUnavailable();
+      if (target.includes("invoiceNumber")) throw duplicateNumber(trimmedNumber);
+    }
+    throw error;
+  }
 }
 
-export async function generateDraftInvoicesForAllTeams(asOf = new Date()) {
-  const teams = await prisma.team.findMany({ select: { id: true } });
-  let total = 0;
-  for (const t of teams) {
-    try {
-      const result = await generateDraftInvoicesForTeam(t.id, { asOf });
-      total += result.count;
-    } catch (err) {
-      console.error(`[clientBilling] generate failed for team ${t.id}:`, err?.message || err);
-    }
+/**
+ * Group not-yet-invoiced charges by client for the Billing page.
+ * `due` means the client's billing cycle has ended since their oldest charge.
+ *
+ * @param {Array} lines rows from listUnbilledLines (already filtered to what the user may see)
+ * @param {Array} clients team clients (for tax + frequency)
+ */
+export function groupReadyToInvoice(lines, clients, { zone, teamCreatedAt, asOf = new Date() }) {
+  const tz = resolveTimezone(zone);
+  const byClient = new Map();
+  const clientById = new Map((clients || []).map((c) => [c.id, c]));
+
+  for (const line of lines || []) {
+    const clientId = line.property?.client?.id ?? null;
+    if (!byClient.has(clientId)) byClient.set(clientId, []);
+    byClient.get(clientId).push(line);
   }
-  return { teams: teams.length, invoicesCreated: total };
+
+  const groups = [];
+  for (const [clientId, rows] of byClient) {
+    let charges = new Decimal(0);
+    let credits = new Decimal(0);
+    let oldest = null;
+    for (const row of rows) {
+      const amount = new Decimal(row.billBackAmount ?? 0);
+      if (amount.lt(0)) credits = credits.add(amount.abs());
+      else charges = charges.add(amount);
+      const at = new Date(row.createdAt);
+      if (!oldest || at < oldest) oldest = at;
+    }
+
+    const client = clientId ? clientById.get(clientId) : null;
+    let due = false;
+    let dueSince = null;
+    if (client && oldest) {
+      const frequency = client.billingFrequency || "monthly_eom";
+      const current = periodContaining(asOf, frequency, { zone: tz, teamCreatedAt });
+      if (oldest.getTime() < current.start.getTime()) {
+        due = true;
+        dueSince = periodContaining(oldest, frequency, { zone: tz, teamCreatedAt }).end.toISOString();
+      }
+    }
+
+    groups.push({
+      client: client
+        ? {
+            id: client.id,
+            name: client.name,
+            email: client.email || "",
+            taxRate: client.taxRate != null ? Number(client.taxRate) : null,
+            taxLabel: client.taxLabel || null,
+            billingFrequency: client.billingFrequency || "monthly_eom",
+          }
+        : null,
+      lines: rows,
+      count: rows.length,
+      charges: Number(charges.toFixed(2)),
+      credits: Number(credits.toFixed(2)),
+      net: Number(charges.sub(credits).toFixed(2)),
+      due,
+      dueSince,
+    });
+  }
+
+  groups.sort((a, b) => {
+    if (!a.client !== !b.client) return a.client ? -1 : 1; // "no client" group last
+    if (a.due !== b.due) return a.due ? -1 : 1;
+    return String(a.client?.name || "").localeCompare(String(b.client?.name || ""));
+  });
+  return groups;
 }
 
 export async function getInvoiceWithLines(teamId, id) {
@@ -478,7 +655,7 @@ export async function listInvoicesWithLines(teamId) {
 /**
  * Recalculate totals after tax rate / line edits on a draft.
  */
-export async function updateDraftInvoice(teamId, id, { taxRate, notes, status, dueDate, date }) {
+export async function updateDraftInvoice(teamId, id, { taxRate, taxLabel, notes, status, dueDate, date }) {
   const existing = await prisma.invoice.findFirst({
     where: { id, teamId },
     include: { lines: true },
@@ -498,15 +675,14 @@ export async function updateDraftInvoice(teamId, id, { taxRate, notes, status, d
     data.status = status;
   }
 
+  if (taxLabel !== undefined) data.taxLabel = parseTaxLabel(taxLabel);
+
   if (taxRate !== undefined) {
     if (existing.status !== "draft" && existing.lines.length > 0) {
       // Allow tax edit only on drafts for scheduled invoices
       throw new ClientBillingError("You can only change the tax rate on a draft invoice.", "VALIDATION");
     }
-    const rate = new Decimal(taxRate);
-    if (rate.lt(0)) {
-      throw new ClientBillingError("Tax rate can't be negative.", "VALIDATION");
-    }
+    const rate = parseTaxRate(taxRate) ?? new Decimal(0);
     let subtotal = new Decimal(0);
     if (existing.lines.length > 0) {
       for (const line of existing.lines) {
@@ -574,6 +750,7 @@ export function invoiceLinesToCsvRows(invoice) {
       quantity: trimQty(line.quantity),
       unitPrice: unitRateStr(line.unitPrice),
       amount: money2(line.amount ?? line.total),
+      taxName: taxHeading(invoice),
       tax: invoice.tax,
       total: invoice.total,
     });
@@ -592,6 +769,7 @@ export function invoiceLinesToCsvRows(invoice) {
       quantity: "",
       unitPrice: "",
       amount: "",
+      taxName: taxHeading(invoice),
       tax: invoice.tax,
       total: invoice.total,
     });
@@ -614,6 +792,7 @@ export function buildInvoicesCsv(invoices) {
     ["quantity", "Quantity"],
     ["unitPrice", "Price each"],
     ["amount", "Amount"],
+    ["taxName", "Tax name"],
     ["tax", "Tax"],
     ["total", "Total"],
   ];

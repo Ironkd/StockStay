@@ -503,6 +503,8 @@ const CLIENT_WRITABLE_FIELDS = [
   "notes",
   "defaultMarkupPercentage",
   "billingFrequency",
+  "taxRate",
+  "taxLabel",
 ];
 
 function pickClientFields(data, { includeTeamId = false } = {}) {
@@ -516,27 +518,34 @@ function pickClientFields(data, { includeTeamId = false } = {}) {
   return payload;
 }
 
+/** Tax rate goes to the app as a plain number (or null when the client has none). */
+function mapClientRow(client) {
+  if (!client) return client;
+  return { ...client, taxRate: client.taxRate != null ? Number(client.taxRate) : null };
+}
+
 // Client operations (team-scoped)
 export const clientOps = {
   async findAll(teamId) {
     if (teamId == null || teamId === "") {
       return [];
     }
-    return await prisma.client.findMany({ where: { teamId }, orderBy: { createdAt: 'desc' } });
+    const rows = await prisma.client.findMany({ where: { teamId }, orderBy: { createdAt: 'desc' } });
+    return rows.map(mapClientRow);
   },
 
   async findById(id) {
-    return await prisma.client.findUnique({ where: { id } });
+    return mapClientRow(await prisma.client.findUnique({ where: { id } }));
   },
 
   async create(data) {
     const payload = pickClientFields(data, { includeTeamId: true });
-    return await prisma.client.create({ data: payload });
+    return mapClientRow(await prisma.client.create({ data: payload }));
   },
 
   async update(id, data) {
     const payload = pickClientFields(data, { includeTeamId: false });
-    return await prisma.client.update({ where: { id }, data: payload });
+    return mapClientRow(await prisma.client.update({ where: { id }, data: payload }));
   },
 
   async delete(id) {
@@ -620,11 +629,13 @@ const INVOICE_WRITABLE_FIELDS = [
   "billingPeriodStart",
   "billingPeriodEnd",
   "taxRate",
+  "taxLabel",
   "subtotal",
   "tax",
   "total",
   "status",
   "notes",
+  "currency",
 ];
 
 function pickInvoiceFields(data, { includeTeamId = false } = {}) {
@@ -642,6 +653,29 @@ function pickInvoiceFields(data, { includeTeamId = false } = {}) {
     payload.teamId = data.teamId;
   }
   return payload;
+}
+
+/**
+ * Free the charges an invoice was holding so they can be invoiced again.
+ * With `keepLines` the invoice's lines stay as a record (voided invoices); they are detached
+ * from the charges because one charge can only be on one invoice line.
+ */
+async function releaseInvoiceCharges(tx, invoiceId, { keepLines = false } = {}) {
+  const lines = await tx.invoiceLine.findMany({
+    where: { invoiceId, replenishmentLineId: { not: null } },
+    select: { id: true, replenishmentLineId: true },
+  });
+  if (lines.length === 0) return;
+  await tx.replenishmentLine.updateMany({
+    where: { id: { in: lines.map((l) => l.replenishmentLineId) } },
+    data: { invoiced: false },
+  });
+  if (keepLines) {
+    await tx.invoiceLine.updateMany({
+      where: { id: { in: lines.map((l) => l.id) } },
+      data: { replenishmentLineId: null },
+    });
+  }
 }
 
 export const invoiceOps = {
@@ -713,10 +747,28 @@ export const invoiceOps = {
       if (!invoice) {
         return null;
       }
+      // Put the charges back under "Ready to invoice" before the lines go.
+      await releaseInvoiceCharges(tx, id);
       const result = await tx.invoice.deleteMany({ where: { id, teamId } });
       return result.count === 0 ? null : invoice;
     });
     return deleted;
+  },
+
+  /** Void an invoice: it stays on record, but its charges go back to "Ready to invoice". */
+  async void(id, teamId) {
+    if (teamId == null || teamId === "") {
+      return null;
+    }
+    const invoice = await prisma.$transaction(async (tx) => {
+      const result = await tx.invoice.updateMany({ where: { id, teamId }, data: { status: "void" } });
+      if (result.count === 0) {
+        return null;
+      }
+      await releaseInvoiceCharges(tx, id, { keepLines: true });
+      return tx.invoice.findFirst({ where: { id, teamId }, include: invoiceLineInclude });
+    });
+    return mapInvoiceRow(invoice);
   },
 };
 

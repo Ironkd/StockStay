@@ -1,11 +1,16 @@
 import { invoiceOps, clientOps, teamOps, organizationOps } from "../db.js";
 import { prisma } from "../db.js";
 import {
-  generateDraftInvoicesForTeam,
+  createInvoiceForClient,
+  groupReadyToInvoice,
+  suggestInvoiceNumber,
   updateDraftInvoice,
   buildInvoicesCsv,
   ClientBillingError,
 } from "../clientBilling.js";
+import { listUnbilledLines } from "../replenishment.js";
+import { allowedPropertyIdsFor, filterByPropertyAccess } from "../middleware/propertyScope.js";
+import { normalizeCurrency } from "../regionalSettings.js";
 import { buildInvoicePdf } from "../invoicePdf.js";
 import { sendInvoiceEmail } from "../email.js";
 import { Decimal } from "../decimalUtil.js";
@@ -98,6 +103,20 @@ function normalizeManualInvoice(invoiceData = {}, existingInvoice = null) {
     tax: Number(taxAmount.toFixed(2)),
     total: Number(total.toFixed(2)),
   };
+}
+
+const BILLING_ERROR_STATUS = {
+  NOT_FOUND: 404,
+  CHARGES_ALREADY_INVOICED: 409,
+  DUPLICATE_INVOICE_NUMBER: 409,
+  CONFLICT: 409,
+};
+
+/** Send a ClientBillingError as a plain message with a status the app can act on. */
+function sendBillingError(res, error) {
+  return res
+    .status(BILLING_ERROR_STATUS[error.code] || 400)
+    .json({ message: error.message, code: error.code });
 }
 
 function validateInvoiceStatusChange(currentStatus, nextStatus, { isCreate = false } = {}) {
@@ -397,6 +416,22 @@ app.get("/api/invoices/export.csv", authenticateToken, async (req, res) => {
   }
 });
 
+app.get("/api/invoices/next-number", authenticateToken, async (req, res) => {
+  try {
+    const currentUser = await loadCurrentUser(req);
+    if (!userHasPageAccess(currentUser, "invoices")) {
+      return res.status(403).json({ message: "You don't have access to Billing." });
+    }
+    if (!currentUser?.teamId) {
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
+    }
+    res.json({ invoiceNumber: await suggestInvoiceNumber(currentUser.teamId) });
+  } catch (error) {
+    console.error("Error suggesting invoice number:", error);
+    res.status(500).json({ message: "Something went wrong. Please try again." });
+  }
+});
+
 app.get("/api/invoices/:id", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
@@ -439,7 +474,7 @@ app.post("/api/invoices", authenticateToken, requireWriteAccess, async (req, res
     ) {
       return res.status(410).json({
         message:
-          "Billing from stock items directly is no longer available. Send stock to a property instead; the charges will wait under Not yet invoiced until your next draft invoices are created.",
+          "Billing from stock items directly is no longer available. Send stock to a property instead; the charges will wait under Ready to invoice until you invoice the client.",
         code: "GONE",
       });
     }
@@ -451,14 +486,36 @@ app.post("/api/invoices", authenticateToken, requireWriteAccess, async (req, res
 
     const normalizedInvoice = normalizeManualInvoice(invoiceData);
 
+    const typedNumber = typeof invoiceData.invoiceNumber === "string" ? invoiceData.invoiceNumber.trim() : "";
+    if (typedNumber) {
+      const taken = await prisma.invoice.findFirst({
+        where: { teamId: currentUser.teamId, invoiceNumber: typedNumber },
+      });
+      if (taken) {
+        return res.status(409).json({
+          message: `Invoice number ${typedNumber} is already used. Pick a different number.`,
+          code: "DUPLICATE_INVOICE_NUMBER",
+        });
+      }
+    }
+    const team = await teamOps.findById(currentUser.teamId);
+
     const newInvoice = await invoiceOps.create({
       ...normalizedInvoice,
+      invoiceNumber: typedNumber || (await suggestInvoiceNumber(currentUser.teamId)),
+      currency: normalizeCurrency(team?.currency),
       teamId: currentUser.teamId,
     });
     res.status(201).json(newInvoice);
   } catch (error) {
     if (error?.code === "VALIDATION") {
       return res.status(400).json({ message: error.message });
+    }
+    if (error?.code === "P2002") {
+      return res.status(409).json({
+        message: "That invoice number is already used. Pick a different number.",
+        code: "DUPLICATE_INVOICE_NUMBER",
+      });
     }
     console.error("Error creating invoice:", error);
     res.status(500).json({ message: "Something went wrong. Please try again." });
@@ -494,11 +551,13 @@ app.put("/api/invoices/:id", authenticateToken, requireWriteAccess, async (req, 
     if (
       (existingInvoice.lines && existingInvoice.lines.length > 0) ||
       body.taxRate !== undefined ||
+      body.taxLabel !== undefined ||
       (existingInvoice.billingPeriodStart && body.items === undefined)
     ) {
       try {
         const updated = await updateDraftInvoice(currentUser.teamId, req.params.id, {
           taxRate: body.taxRate,
+          taxLabel: body.taxLabel,
           notes: body.notes,
           status: body.status,
           dueDate: body.dueDate,
@@ -545,7 +604,7 @@ app.delete("/api/invoices/:id", authenticateToken, requireWriteAccess, async (re
       if (invoice.status === "void") {
         return res.json({ message: "Invoice already voided.", invoice });
       }
-      const voided = await invoiceOps.update(req.params.id, currentUser.teamId, { status: "void" });
+      const voided = await invoiceOps.void(req.params.id, currentUser.teamId);
       return res.json({ message: "Invoice voided successfully", invoice: voided });
     }
 
@@ -697,26 +756,59 @@ app.post("/api/invoices/:id/send", authenticateToken, requireWriteAccess, async 
   }
 });
 
-app.post("/api/billing/generate-drafts", authenticateToken, requireWriteAccess, async (req, res) => {
+app.get("/api/billing/ready-to-invoice", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!userHasPageAccess(currentUser, "invoices")) {
       return res.status(403).json({ message: "You don't have access to Billing." });
     }
-    if (!currentUser.teamId) {
+    if (!currentUser?.teamId) {
+      return res.json({ groups: [] });
+    }
+    const [team, clients, lines] = await Promise.all([
+      teamOps.findById(currentUser.teamId),
+      clientOps.findAll(currentUser.teamId),
+      listUnbilledLines(currentUser.teamId),
+    ]);
+    const visible = filterByPropertyAccess(currentUser, lines, (row) => row.property?.id);
+    const groups = groupReadyToInvoice(visible, clients, {
+      zone: team?.billingTimezone,
+      teamCreatedAt: team?.createdAt,
+    });
+    res.json({ groups });
+  } catch (error) {
+    if (error instanceof ClientBillingError) return sendBillingError(res, error);
+    console.error("Error listing charges ready to invoice:", error);
+    res.status(500).json({ message: "Something went wrong. Please try again." });
+  }
+});
+
+app.post("/api/billing/invoices", authenticateToken, requireWriteAccess, async (req, res) => {
+  try {
+    const currentUser = await loadCurrentUser(req);
+    if (!userHasPageAccess(currentUser, "invoices")) {
+      return res.status(403).json({ message: "You don't have access to Billing." });
+    }
+    if (!currentUser?.teamId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
-    const clientId =
-      typeof req.body?.clientId === "string" && req.body.clientId.trim()
-        ? req.body.clientId.trim()
-        : null;
-    const result = await generateDraftInvoicesForTeam(currentUser.teamId, { clientId });
-    res.status(201).json(result);
+    const body = req.body || {};
+    const invoice = await createInvoiceForClient(currentUser.teamId, {
+      clientId: typeof body.clientId === "string" ? body.clientId : null,
+      replenishmentLineIds: body.replenishmentLineIds,
+      customLines: body.customLines,
+      date: body.date,
+      dueDate: body.dueDate,
+      taxRate: body.taxRate,
+      taxLabel: body.taxLabel,
+      invoiceNumber: body.invoiceNumber,
+      notes: body.notes,
+      allowedPropertyIds: allowedPropertyIdsFor(currentUser),
+    });
+    res.status(201).json(invoice);
   } catch (error) {
-    if (error instanceof ClientBillingError) {
-      return res.status(error.code === "NOT_FOUND" ? 404 : 400).json({ message: error.message });
-    }
-    console.error("Error generating draft invoices:", error);
+    if (error instanceof ClientBillingError) return sendBillingError(res, error);
+    console.error("Error creating invoice:", error);
     res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
