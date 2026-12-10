@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import { useToast } from "../contexts/useToast";
-import { apiRequest } from "../config/api";
+import { sendContactMessage, CONTACT_SENT_MESSAGE } from "../services/contactApi";
 import {
   Badge,
   Button,
@@ -643,15 +643,8 @@ export const SettingsPage: React.FC = () => {
     setSupportResult(null);
     setSupportSending(true);
     try {
-      await apiRequest<{ message: string }>("/contact", {
-        method: "POST",
-        body: JSON.stringify({
-          name: supportForm.name.trim(),
-          email: supportForm.email.trim(),
-          message: supportForm.message.trim(),
-        }),
-      });
-      setSupportResult({ ok: true, message: "Message sent. We'll get back to you soon." });
+      await sendContactMessage(supportForm);
+      setSupportResult({ ok: true, message: CONTACT_SENT_MESSAGE });
       track("feedback_sent", { source: "settings" });
       setSupportForm((form) => ({ ...form, message: "" }));
       setTimeout(() => {

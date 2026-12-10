@@ -307,7 +307,18 @@ export async function sendInvoiceEmail(to, clientName, invoice, team = null, pdf
   return true;
 }
 
-const SUPPORT_EMAIL = "support@stockstay.com";
+const DEFAULT_SUPPORT_EMAIL = "support@stockstay.com";
+
+/** Where feedback / contact messages are delivered. Set SUPPORT_EMAIL to change it per environment. */
+export function getSupportEmail() {
+  const configured = (process.env.SUPPORT_EMAIL || "").trim();
+  return configured || DEFAULT_SUPPORT_EMAIL;
+}
+
+/** True when a real email provider (Resend or SMTP) is configured, i.e. mail can actually leave the server. */
+export function isEmailConfigured() {
+  return Boolean(RESEND_API_KEY || (SMTP_HOST && SMTP_USER && SMTP_PASS));
+}
 
 /**
  * Send support/contact form submission to support@stockstay.com.
@@ -317,7 +328,12 @@ const SUPPORT_EMAIL = "support@stockstay.com";
  * @returns {Promise<boolean>} - true if sent (or logged), false on error
  */
 export async function sendSupportEmail(fromEmail, fromName, message) {
-  const subject = `Support: ${(fromName || "Someone").toString().slice(0, 50)}`;
+  const SUPPORT_EMAIL = getSupportEmail();
+  // One inbox serves every environment, so say where a message came from.
+  const envTag = ["staging", "development"].includes(String(process.env.APP_ENV || "").toLowerCase())
+    ? `[${String(process.env.APP_ENV).toLowerCase()}] `
+    : "";
+  const subject = `${envTag}Support: ${(fromName || "Someone").toString().slice(0, 50)}`;
   const text = `From: ${fromName || "—"}\nEmail: ${fromEmail || "—"}\n\n${message || ""}`;
   const html = `<p><strong>From:</strong> ${escapeHtml(fromName || "—")}<br/><strong>Email:</strong> ${escapeHtml(fromEmail || "—")}</p><p>${escapeHtml((message || "").replace(/\n/g, "<br/>"))}</p>`;
 
@@ -366,6 +382,14 @@ export async function sendSupportEmail(fromEmail, fromName, message) {
   console.log("  To:", SUPPORT_EMAIL);
   console.log("  From:", fromName, fromEmail);
   console.log("  Message:", message?.slice(0, 200));
+  // On a deployed server (staging/production) a message that is only logged is a message nobody
+  // reads, so report failure and let the sender know. Local development keeps the log-and-succeed behaviour.
+  if (process.env.NODE_ENV === "production") {
+    console.error(
+      "[EMAIL] Feedback was NOT delivered: set RESEND_API_KEY (or SMTP_HOST/SMTP_USER/SMTP_PASS) on this server."
+    );
+    return false;
+  }
   return true;
 }
 

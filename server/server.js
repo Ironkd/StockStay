@@ -14,7 +14,7 @@ import {
   buildAuthUserPayload,
   userHasPageAccess,
 } from "./middleware/authHelpers.js";
-import { sendSupportEmail } from "./email.js";
+import { sendSupportEmail, getSupportEmail } from "./email.js";
 import { getAllPlans, downgradeExpiredTrials } from "./trialManager.js";
 import { handleWebhook } from "./billing.js";
 import { registerAllRoutes } from "./routes/register.js";
@@ -181,11 +181,16 @@ app.post("/api/contact", contactRateLimiter, async (req, res) => {
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
     if (!email || !message) {
-      return res.status(400).json({ message: "Email and message are required." });
+      return res.status(400).json({ message: "Please add your email and a message." });
+    }
+    if (message.length > 5000) {
+      return res.status(400).json({ message: "That message is a bit long. Please keep it under 5,000 characters." });
     }
     const ok = await sendSupportEmail(email, name || "Someone", message);
     if (!ok) {
-      return res.status(503).json({ message: "Unable to send message right now. Please try again later." });
+      return res.status(503).json({
+        message: `We couldn't send your message right now. Please try again in a little while, or email ${getSupportEmail()}.`,
+      });
     }
     res.json({ message: "Message sent." });
   } catch (error) {
