@@ -228,7 +228,7 @@ export function buildInvoicePdf(invoice, brandingSource = null) {
     doc.text(`Bill to: ${cleanText(invoice?.clientName)}`);
     doc.text(`Date: ${safeDate(invoice?.date)}    Due: ${safeDate(invoice?.dueDate)}`);
     if (invoice?.billingPeriodStart && invoice?.billingPeriodEnd) {
-      doc.text(`Billing period: ${safeDate(invoice.billingPeriodStart)} → ${safeDate(invoice.billingPeriodEnd)}`);
+      doc.text(`Supplies delivered: ${safeDate(invoice.billingPeriodStart)} → ${safeDate(invoice.billingPeriodEnd)}`);
     }
 
     doc.moveDown();

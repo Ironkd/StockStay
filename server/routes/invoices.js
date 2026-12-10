@@ -184,8 +184,8 @@ app.get("/api/invoices", authenticateToken, async (req, res) => {
     if (!currentUser?.teamId) {
       if (wantsPaginated) {
         return res.json({
-          active: { invoices: [], page: 1, pageSize: 20, total: 0, totalPages: 1 },
-          sent: { invoices: [], page: 1, pageSize: 20, total: 0, totalPages: 1 },
+          list: { invoices: [], page: 1, pageSize: 20, total: 0, totalPages: 1 },
+          clientSummaries: {},
           soldByMonth: [],
           summary: {
             draftTotal: 0,
@@ -287,8 +287,18 @@ app.get("/api/invoices", authenticateToken, async (req, res) => {
       };
 
       const pageSize = parsePositiveInt(req.query.pageSize, 20, { min: 1, max: 100 });
-      const activePage = parsePositiveInt(req.query.activePage ?? req.query.page, 1, { min: 1, max: 10_000 });
-      const sentPage = parsePositiveInt(req.query.sentPage, 1, { min: 1, max: 10_000 });
+      const listPage = parsePositiveInt(req.query.page, 1, { min: 1, max: 10_000 });
+      // Which invoices the list shows. Voided ones stay in "all" (marked as voided) as a record.
+      const STATUS_FILTERS = {
+        all: { status: { not: INTERNAL_SENDING_STATUS } },
+        draft: { status: "draft" },
+        unpaid: { status: { in: ["sent", "overdue"] } },
+        paid: { status: "paid" },
+      };
+      const listWhere = {
+        teamId: currentUser.teamId,
+        ...(STATUS_FILTERS[String(req.query.status || "all")] || STATUS_FILTERS.all),
+      };
       const now = new Date();
       const selectedYear = parsePositiveInt(req.query.year, now.getUTCFullYear(), { min: 2000, max: 9999 });
       const selectedMonth = parsePositiveInt(req.query.month, now.getUTCMonth() + 1, { min: 1, max: 12 });
@@ -296,23 +306,20 @@ app.get("/api/invoices", authenticateToken, async (req, res) => {
       const monthPrefix = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-`;
       const yearPrefix = `${selectedYear}-`;
 
-      const [active, sent, soldByMonthRows, draftSummary, outstandingSummary, overdueSummary, issuedMonthSummary, issuedYearSummary] = await Promise.all([
-        buildSlice(
-          {
-            teamId: currentUser.teamId,
-            status: { notIn: ["sent", INTERNAL_SENDING_STATUS] },
-          },
-          activePage,
-          [{ createdAt: "desc" }]
-        ),
-        buildSlice(
-          {
-            teamId: currentUser.teamId,
-            status: "sent",
-          },
-          sentPage,
-          [{ date: "desc" }, { createdAt: "desc" }]
-        ),
+      const [list, countsByClient, unpaidByClient, soldByMonthRows, draftSummary, outstandingSummary, overdueSummary, issuedMonthSummary, issuedYearSummary] = await Promise.all([
+        // Sorted by client so each client's invoices sit together, newest first within a client.
+        buildSlice(listWhere, listPage, [{ clientName: "asc" }, { clientId: "asc" }, { date: "desc" }, { createdAt: "desc" }]),
+        prisma.invoice.groupBy({
+          by: ["clientId"],
+          where: listWhere,
+          _count: { _all: true },
+        }),
+        prisma.invoice.groupBy({
+          by: ["clientId"],
+          where: { teamId: currentUser.teamId, status: { in: ["sent", "overdue"] } },
+          _count: { _all: true },
+          _sum: { total: true },
+        }),
         prisma.invoice.findMany({
           where: {
             teamId: currentUser.teamId,
@@ -357,9 +364,24 @@ app.get("/api/invoices", authenticateToken, async (req, res) => {
         }),
       ]);
 
+      const clientSummaries = {};
+      for (const row of countsByClient) {
+        clientSummaries[row.clientId ?? "none"] = {
+          count: Number(row._count?._all ?? 0),
+          unpaidCount: 0,
+          unpaidTotal: 0,
+        };
+      }
+      for (const row of unpaidByClient) {
+        const entry = clientSummaries[row.clientId ?? "none"];
+        if (!entry) continue;
+        entry.unpaidCount = Number(row._count?._all ?? 0);
+        entry.unpaidTotal = Number(row._sum?.total ?? 0);
+      }
+
       return res.json({
-        active,
-        sent,
+        list,
+        clientSummaries,
         soldByMonth: soldByMonthRows.map(mapInvoiceRow),
         summary: {
           draftTotal: toMoney(draftSummary),

@@ -155,7 +155,7 @@ function buildInvoiceEmailHtml(invoice, team = null) {
   const dueStr = invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString() : "";
   const periodStr =
     invoice.billingPeriodStart && invoice.billingPeriodEnd
-      ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;">Billing period: ${new Date(invoice.billingPeriodStart).toLocaleDateString()} – ${new Date(invoice.billingPeriodEnd).toLocaleDateString()}</p>`
+      ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;">Supplies delivered: ${new Date(invoice.billingPeriodStart).toLocaleDateString()} – ${new Date(invoice.billingPeriodEnd).toLocaleDateString()}</p>`
       : "";
   const notes = invoice.notes ? `<p style="margin-top:20px;color:#64748b;font-size:14px;">${escapeHtml(invoice.notes)}</p>` : "";
   const logoBlock = branding.logoUrl

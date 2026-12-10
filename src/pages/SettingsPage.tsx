@@ -1229,7 +1229,7 @@ export const SettingsPage: React.FC = () => {
                       <div className="settings-inline-form">
                         <FormField
                           label="Billing time zone"
-                          help="Decides when each billing period starts and ends."
+                          help="Decides when a client’s billing period ends, which is when Billing shows them as due to invoice."
                           className="settings-inline-field"
                         >
                           {({ id, "aria-describedby": describedBy }) =>

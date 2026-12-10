@@ -498,3 +498,81 @@ describe("Tax on the invoice documents", () => {
     expect(csv.text).toContain("HST (13%)");
   });
 });
+
+describe("Invoice list: sorted by client, with a status filter", () => {
+  async function seedInvoices() {
+    const scenario = await createStockScenario();
+    const zed = await createClient(scenario.team.id, { name: "Zed Stays" });
+    const make = (clientId, clientName, invoiceNumber, status, total, date) =>
+      prisma.invoice.create({
+        data: {
+          teamId: scenario.team.id,
+          clientId,
+          clientName,
+          invoiceNumber,
+          date,
+          dueDate: "2026-12-31",
+          items: "[]",
+          subtotal: total,
+          tax: 0,
+          total,
+          status,
+        },
+      });
+    await make(zed.id, "Zed Stays", "Z-1", "sent", 50, "2026-03-01");
+    await make(scenario.client.id, scenario.client.name, "A-1", "draft", 10, "2026-03-02");
+    await make(scenario.client.id, scenario.client.name, "A-2", "overdue", 20, "2026-03-05");
+    await make(scenario.client.id, scenario.client.name, "A-3", "paid", 30, "2026-03-09");
+    await make(scenario.client.id, scenario.client.name, "A-4", "void", 40, "2026-03-10");
+    return { scenario, zed };
+  }
+  const list = (scenario, query = "") =>
+    request(app).get(`/api/invoices?paginated=true${query}`).set(as(scenario));
+
+  it("keeps each client's invoices together, newest first", async () => {
+    const { scenario } = await seedInvoices();
+    const res = await list(scenario);
+    expect(res.status).toBe(200);
+    // Client names sort before "Zed Stays"; within a client, newest date first
+    const names = res.body.list.invoices.map((i) => i.clientName);
+    expect(names.slice(-1)[0]).toBe("Zed Stays");
+    const mine = res.body.list.invoices.filter((i) => i.clientName !== "Zed Stays").map((i) => i.invoiceNumber);
+    expect(mine).toEqual(["A-4", "A-3", "A-2", "A-1"]);
+    expect(res.body.list.total).toBe(5);
+  });
+
+  it("filters by status", async () => {
+    const { scenario } = await seedInvoices();
+    const numbers = async (status) =>
+      (await list(scenario, `&status=${status}`)).body.list.invoices.map((i) => i.invoiceNumber).sort();
+    expect(await numbers("draft")).toEqual(["A-1"]);
+    expect(await numbers("unpaid")).toEqual(["A-2", "Z-1"]);
+    expect(await numbers("paid")).toEqual(["A-3"]);
+    expect(await numbers("all")).toEqual(["A-1", "A-2", "A-3", "A-4", "Z-1"]);
+  });
+
+  it("gives each client's count and unpaid total for the group headers", async () => {
+    const { scenario, zed } = await seedInvoices();
+    const res = await list(scenario);
+    expect(res.body.clientSummaries[scenario.client.id]).toEqual({ count: 4, unpaidCount: 1, unpaidTotal: 20 });
+    expect(res.body.clientSummaries[zed.id]).toEqual({ count: 1, unpaidCount: 1, unpaidTotal: 50 });
+  });
+
+  it("pages through the list", async () => {
+    const { scenario } = await seedInvoices();
+    const first = await list(scenario, "&pageSize=2&page=1");
+    const third = await list(scenario, "&pageSize=2&page=3");
+    expect(first.body.list.invoices).toHaveLength(2);
+    expect(first.body.list.totalPages).toBe(3);
+    expect(third.body.list.invoices).toHaveLength(1);
+  });
+
+  it("only shows this team's invoices", async () => {
+    const { scenario } = await seedInvoices();
+    const stranger = await createOwnerContext();
+    const res = await list(stranger);
+    expect(res.body.list.total).toBe(0);
+    expect(res.body.clientSummaries).toEqual({});
+    void scenario;
+  });
+});

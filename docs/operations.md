@@ -223,9 +223,9 @@ Support inbox: **support@stockstay.com** (as used in product copy).
 
 ## 9. Client billing (operators / PMs)
 
-- Team **billing timezone** (`Team.billingTimezone`, IANA) is editable in Settings; used for scheduled draft periods.
-- Billing UI: generate drafts from unbilled replenishment/return lines, send PDF+email, CSV export.
-- Daily job on the API generates drafts when due (see `server/clientBilling.js`).
+- Team **billing timezone** (`Team.billingTimezone`, IANA) is editable in Settings; it decides when a client shows as "Due to invoice".
+- Billing UI: "Ready to invoice" lists unbilled charges by client; "Invoice now" makes a draft (client tax added, typed lines allowed); send PDF+email, CSV export.
+- Invoices are made on demand (see `createInvoiceForClient` in `server/clientBilling.js`). There is no scheduled job; the old daily draft generator was removed in 1.13.
 
 SaaS subscription billing (Free → Starter/Pro) is separate — Stripe in Settings. See `server/STRIPE_SETUP.md`.
 
