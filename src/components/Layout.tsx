@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import { teamApi } from "../services/teamApi";
-import { apiRequest } from "../config/api";
+import { sendContactMessage, CONTACT_SENT_MESSAGE } from "../services/contactApi";
 import { track } from "../lib/analytics";
 import { OverLimitBanner } from "./OverLimitBanner";
 import { Icon, type IconName } from "./ui/Icon";
@@ -114,15 +114,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({
     setFeedbackResult(null);
     setFeedbackSending(true);
     try {
-      await apiRequest<{ message: string }>("/contact", {
-        method: "POST",
-        body: JSON.stringify({
-          name: feedbackForm.name.trim(),
-          email: feedbackForm.email.trim(),
-          message: feedbackForm.message.trim(),
-        }),
-      });
-      setFeedbackResult({ ok: true, message: "Message sent. We'll get back to you soon." });
+      await sendContactMessage(feedbackForm);
+      setFeedbackResult({ ok: true, message: CONTACT_SENT_MESSAGE });
       track("feedback_sent", { source: "layout" });
       setFeedbackForm((f) => ({ ...f, message: "" }));
       setTimeout(() => {
@@ -132,7 +125,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       setFeedbackResult({
         ok: false,
-        message: err instanceof Error ? err.message : "Failed to send. Please try again.",
+        message: err instanceof Error ? err.message : "We couldn't send your message. Please try again.",
       });
     } finally {
       setFeedbackSending(false);

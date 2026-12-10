@@ -269,7 +269,7 @@ export const LocationStockView: React.FC<Props> = ({
           {only
             ? `${formatQty(r.packs)} × ${packLabel(only, r.unitCode)}`
             : `${r.skus.length} packs`}
-          {r.reorderPoint > 0 ? ` · low below ${formatQty(r.reorderPoint)}` : ""}
+          {r.reorderPoint > 0 ? ` · low-stock alert at ${formatQty(r.reorderPoint)}` : ""}
         </small>
       </>
     );
@@ -432,7 +432,7 @@ export const LocationStockView: React.FC<Props> = ({
                               <Icon name="chevron-right" size={16} />
                               <span className="stock-item-name">{r.item.name}</span>
                               {r.isLow ? (
-                                <span title="Running low: you have fewer than your low-stock alert level">
+                                <span title="Running low: you are at or below your low-stock alert">
                                   <Badge tone="warning">Low</Badge>
                                 </span>
                               ) : null}

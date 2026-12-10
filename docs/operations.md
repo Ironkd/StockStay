@@ -58,6 +58,7 @@ Build-time only (`VITE_*`). Redeploy the frontend after changing these.
 | `RESEND_API_KEY` | No | Preferred email provider |
 | `RESEND_FROM_EMAIL` | No | e.g. `Stock Stay <onboarding@resend.dev>` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | No | Alternative to Resend |
+| `SUPPORT_EMAIL` | No | Where feedback / contact-form messages are delivered. Default `support@stockstay.com` |
 | `STRIPE_SECRET_KEY` | For paid plans | `sk_test_…` staging; `sk_live_…` production only |
 | `STRIPE_WEBHOOK_SECRET` | For paid plans | `whsec_…` from Stripe webhook endpoint |
 | `STRIPE_PRO_PRICE_ID` | For Pro | Stripe Price id |
@@ -207,9 +208,11 @@ Code: `src/lib/analytics.ts`, `src/components/UmamiAnalytics.tsx`.
 | Settings → Contact support | Signed-in | Same |
 | App footer → **Send feedback** | Signed-in | Same |
 
-Requires working email (`RESEND_*` or SMTP). Without email config, contact may fail depending on server path — configure Resend for staging/prod.
+**Where the messages go:** every message from every environment is emailed to `SUPPORT_EMAIL` (default **support@stockstay.com**), sent through **Resend** (`RESEND_API_KEY`, from `RESEND_FROM_EMAIL`) or, if that is not set, **SMTP** (`SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`). Replying goes to the person who wrote in (`Reply-To`). Messages from staging have `[staging]` at the start of the subject so they can be told apart from production in the one inbox.
 
-Support inbox: **support@stockstay.com** (as used in product copy).
+**If email isn't set up:** on a deployed server (`NODE_ENV=production`) the form shows "We couldn't send your message right now…" and the API log says `Feedback was NOT delivered`. Only on a developer machine (no provider) is the message just printed to the API console and reported as sent. With Resend's shared test sender (`onboarding@resend.dev`) Resend only delivers to the account owner's own address, so verify a domain and set `RESEND_FROM_EMAIL` (see `server/EMAIL_SETUP.md`) before expecting mail at support@stockstay.com.
+
+Support inbox default: **support@stockstay.com** (as used in product copy).
 
 ---
 

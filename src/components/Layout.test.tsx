@@ -37,6 +37,12 @@ vi.mock("../config/api", () => ({
   invalidateApiCache: vi.fn(),
 }));
 
+const sendContactMessageMock = vi.fn();
+vi.mock("../services/contactApi", () => ({
+  CONTACT_SENT_MESSAGE: "Message sent. We'll get back to you soon.",
+  sendContactMessage: (...args: unknown[]) => sendContactMessageMock(...args),
+}));
+
 vi.mock("../lib/analytics", () => ({
   track: vi.fn(),
 }));
@@ -66,6 +72,45 @@ describe("E1-10 Layout Send feedback + legal links", () => {
     await user.click(screen.getByRole("button", { name: /Send feedback/i }));
     expect(await screen.findByRole("heading", { name: /Send feedback/i })).toBeInTheDocument();
     expect(screen.getByDisplayValue("owner@example.com")).toBeInTheDocument();
+  });
+
+  const openFeedbackAndWrite = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(
+      <MemoryRouter>
+        <Layout>
+          <div>child</div>
+        </Layout>
+      </MemoryRouter>
+    );
+    await user.click(screen.getByRole("button", { name: /Send feedback/i }));
+    await user.type(await screen.findByLabelText(/^Message/), "Please add dark mode");
+  };
+
+  it("tells the sender their feedback was sent", async () => {
+    const user = userEvent.setup();
+    sendContactMessageMock.mockResolvedValue(undefined);
+    await openFeedbackAndWrite(user);
+    await user.click(screen.getByRole("button", { name: /^Send$|Send message/i }));
+
+    expect(await screen.findByText("Message sent. We'll get back to you soon.")).toBeInTheDocument();
+    expect(sendContactMessageMock).toHaveBeenCalledWith({
+      name: "Owner",
+      email: "owner@example.com",
+      message: "Please add dark mode",
+    });
+  });
+
+  it("shows a clear error, and keeps what they typed, when the feedback couldn't be sent", async () => {
+    const user = userEvent.setup();
+    sendContactMessageMock.mockRejectedValue(
+      new Error("We couldn't send your message right now. Please try again in a little while.")
+    );
+    await openFeedbackAndWrite(user);
+    await user.click(screen.getByRole("button", { name: /^Send$|Send message/i }));
+
+    expect(await screen.findByText(/couldn't send your message right now/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Message sent/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Message/)).toHaveValue("Please add dark mode");
   });
 
   it.each([

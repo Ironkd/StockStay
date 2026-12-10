@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { locationSupplyThresholdsApi, skusApi } from "../services/catalogueApi";
 import { replenishmentApi } from "../services/replenishmentApi";
@@ -10,14 +10,11 @@ import { formatCurrency } from "../utils/format";
 import type { Invoice, LocationLowStockRow, Sku, UnbilledLine } from "../types";
 import { SectionHeader } from "../components/ui/SectionHeader";
 import { EmptyState } from "../components/ui/EmptyState";
-
-const LowStockCategoryChart = lazy(() =>
-  import("../components/LowStockCategoryChart").then((m) => ({
-    default: m.LowStockCategoryChart,
-  }))
-);
+import { buildRunningLow, groupWaitingByClient } from "../utils/homeSummary";
 
 const MAX_OVERDUE_INVOICES = 10;
+const MAX_RUNNING_LOW = 6;
+const MAX_WAITING_CLIENTS = 5;
 
 type OverdueInvoiceSummary = Invoice & {
   daysOverdue: number;
@@ -57,9 +54,14 @@ export const HomePage: React.FC = () => {
   const isMountedRef = useRef(true);
   const dashboardRequestIdRef = useRef(0);
 
-  useEffect(() => () => {
-    isMountedRef.current = false;
-    dashboardRequestIdRef.current += 1;
+  useEffect(() => {
+    // Re-arm on every mount: React StrictMode (dev) mounts, unmounts, then mounts again, and a guard
+    // that is only ever cleared would ignore every response and leave Home "Loading…" forever.
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      dashboardRequestIdRef.current += 1;
+    };
   }, []);
 
   const loadDashboardStats = useCallback(async () => {
@@ -137,15 +139,8 @@ export const HomePage: React.FC = () => {
   }, [allowedPropertyIds, hasPropertyRestrictions, invoices]);
 
   const stats = useMemo(() => {
-    const categoryData = lowStock.reduce((acc, row) => {
-      const cat = row.supplyItem?.category?.trim() || "Uncategorized";
-      acc[cat] = (acc[cat] || 0) + Number(row.onHandBase);
-      return acc;
-    }, {} as Record<string, number>);
-    const categoryChart = Object.entries(categoryData)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 5);
+    const runningLow = buildRunningLow(lowStock, skus, MAX_RUNNING_LOW);
+    const waitingClients = groupWaitingByClient(visibleUnbilledLines);
 
     const hasStockOnHand = skus.some((s) => {
       const hands = s.stockOnHands?.length
@@ -189,7 +184,9 @@ export const HomePage: React.FC = () => {
       unbilledCount: visibleUnbilledLines.length,
       hasStockOnHand,
       propertyCount: visibleProperties.length,
-      categoryChart,
+      runningLow,
+      waitingClients: waitingClients.slice(0, MAX_WAITING_CLIENTS),
+      waitingClientsHidden: Math.max(0, waitingClients.length - MAX_WAITING_CLIENTS),
       overdueInvoices: allOverdueInvoices.slice(0, MAX_OVERDUE_INVOICES),
       overdueTotal,
       overdueCount: allOverdueInvoices.length,
@@ -316,8 +313,8 @@ export const HomePage: React.FC = () => {
       )}
 
       <div className="charts-row">
-        <div className="chart-panel">
-          <h3>Low stock by category</h3>
+        <div className="chart-panel home-low-stock-panel">
+          <h3>Running low</h3>
           {statsError ? (
             <EmptyState
               title="Couldn't load low stock data"
@@ -325,13 +322,89 @@ export const HomePage: React.FC = () => {
               primaryLabel="Retry dashboard data"
               onPrimary={() => void loadDashboardStats()}
             />
+          ) : stats.runningLow.rows.length > 0 ? (
+            <>
+              <ul className="home-list" aria-label="Items running low">
+                {stats.runningLow.rows.map((row) => (
+                  <li key={row.id} className="home-list-row">
+                    <div className="home-list-main">
+                      <strong>{row.itemName}</strong>
+                      <span className="home-list-sub">
+                        {row.locationName}
+                        {row.category ? ` · ${row.category}` : ""}
+                      </span>
+                      <span className="home-list-sub">
+                        {row.isOut ? "Out of stock" : `${row.inStock} in stock`}
+                        {row.packs ? ` (${row.packs})` : ""}
+                        {` · Low-stock alert at ${row.alertAt}`}
+                        {row.buy ? ` · Usually buy ${row.buy}` : ""}
+                      </span>
+                    </div>
+                    <Link
+                      className="home-list-action"
+                      to={`/stock/${row.locationId}?receive=1`}
+                      aria-label={`Receive ${row.itemName} at ${row.locationName}`}
+                    >
+                      Receive
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {stats.runningLow.hiddenCount > 0 && (
+                <p className="home-list-more">
+                  and {stats.runningLow.hiddenCount} more. <Link to="/stock">See all in Stock</Link>
+                </p>
+              )}
+            </>
           ) : (
-            <Suspense fallback={<div className="empty-state">Loading chart…</div>}>
-              <LowStockCategoryChart data={stats.categoryChart} />
-            </Suspense>
+            <div className="empty-state">
+              Nothing is running low.
+              <p className="home-hint">
+                To be warned, open an item in Stock, choose Edit item, and set its low-stock alert.
+                The alert counts single items, so a pack of 24 counts as 24.
+              </p>
+            </div>
           )}
         </div>
 
+        <div className="chart-panel home-waiting-panel">
+          <h3>Waiting to be invoiced</h3>
+          {statsError ? (
+            <EmptyState
+              title="Couldn't load what's waiting to be invoiced"
+              error
+              primaryLabel="Retry dashboard data"
+              onPrimary={() => void loadDashboardStats()}
+            />
+          ) : stats.waitingClients.length > 0 ? (
+            <>
+              <ul className="home-list" aria-label="Clients with charges waiting to be invoiced">
+                {stats.waitingClients.map((client) => (
+                  <li key={client.key} className="home-list-row">
+                    <div className="home-list-main">
+                      <strong>{client.name}</strong>
+                      <span className="home-list-sub">
+                        {client.count} {client.count === 1 ? "charge" : "charges"} not yet invoiced
+                      </span>
+                    </div>
+                    <span className="home-list-amount">{formatCurrency(client.net)}</span>
+                  </li>
+                ))}
+              </ul>
+              {stats.waitingClientsHidden > 0 && (
+                <p className="home-list-more">and {stats.waitingClientsHidden} more clients.</p>
+              )}
+              <p className="home-list-more">
+                <Link to="/billing">Go to Billing to invoice</Link>
+              </p>
+            </>
+          ) : (
+            <div className="empty-state">Nothing is waiting to be invoiced.</div>
+          )}
+        </div>
+      </div>
+
+      <div className="charts-row">
         <div className="chart-panel">
           <h3>Overdue invoices</h3>
           {invoicesError ? (

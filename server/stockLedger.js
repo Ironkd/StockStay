@@ -725,10 +725,13 @@ export const locationSupplyThresholdOps = {
 
   /**
    * Low-stock rows across the team: thresholds with reorderPoint > 0 and onHand <= point.
+   * On-hand is counted in base units (packs x pack size, e.g. 2 packs of "TP 24" = 48), the same
+   * units the alert is set in, and is looked up once for all locations rather than once per row.
    */
   async listLowStock(teamId) {
     const thresholds = await prisma.locationSupplyThreshold.findMany({
       where: {
+        reorderPoint: { gt: 0 },
         stockLocation: { teamId, archivedAt: null },
         supplyItem: { teamId, archivedAt: null },
       },
@@ -744,12 +747,19 @@ export const locationSupplyThresholdOps = {
           },
         },
       },
+      orderBy: [{ stockLocationId: "asc" }, { updatedAt: "desc" }],
     });
+    if (thresholds.length === 0) return [];
+    const onHandByKey = await getOnHandBaseByLocationSupplyItem(
+      teamId,
+      [...new Set(thresholds.map((t) => t.stockLocationId))]
+    );
     const low = [];
     for (const t of thresholds) {
       const reorderPoint = toDecimal(t.reorderPoint);
-      if (!(reorderPoint.gt(0))) continue;
-      const onHandBase = await sumOnHandBaseAtLocation(t.stockLocationId, t.supplyItemId);
+      const onHandBase = quantizeQty(
+        onHandByKey.get(thresholdMapKey(t.stockLocationId, t.supplyItemId)) || 0
+      );
       if (onHandBase.lte(reorderPoint)) {
         const reorderQuantity = toDecimal(t.reorderQuantity);
         const shortfall = quantizeQty(reorderPoint.sub(onHandBase));
@@ -767,6 +777,13 @@ export const locationSupplyThresholdOps = {
         });
       }
     }
+    // Most urgent first: emptiest compared with its alert, then by name.
+    const urgency = (row) => Number(row.onHandBase) / Number(row.reorderPoint);
+    low.sort(
+      (a, b) =>
+        urgency(a) - urgency(b) ||
+        String(a.supplyItem?.name || "").localeCompare(String(b.supplyItem?.name || ""))
+    );
     return low;
   },
 };

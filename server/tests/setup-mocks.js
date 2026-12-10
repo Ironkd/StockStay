@@ -5,4 +5,6 @@ vi.mock("../email.js", () => ({
   sendInvoiceEmail: vi.fn(async () => ({ ok: true })),
   sendInvitationEmail: vi.fn(async () => true),
   sendSupportEmail: vi.fn(async () => true),
+  getSupportEmail: vi.fn(() => "support@stockstay.com"),
+  isEmailConfigured: vi.fn(() => false),
 }));

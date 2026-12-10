@@ -1,7 +1,7 @@
 import React from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
-import { apiRequest } from "../config/api";
+import { sendContactMessage, CONTACT_SENT_MESSAGE } from "../services/contactApi";
 import { fetchPlansConfig } from "../services/plansApi";
 import { Icon } from "../components/ui/Icon";
 import { Modal } from "../components/ui/Modal";
@@ -46,15 +46,8 @@ export const LandingPage: React.FC = () => {
     setSupportResult(null);
     setSupportSending(true);
     try {
-      await apiRequest<{ message: string }>("/contact", {
-        method: "POST",
-        body: JSON.stringify({
-          name: supportForm.name.trim(),
-          email: supportForm.email.trim(),
-          message: supportForm.message.trim(),
-        }),
-      });
-      setSupportResult({ ok: true, message: "Message sent. We'll get back to you soon." });
+      await sendContactMessage(supportForm);
+      setSupportResult({ ok: true, message: CONTACT_SENT_MESSAGE });
       track("feedback_sent", { source: "landing" });
       setSupportForm({ name: "", email: "", message: "" });
       setTimeout(() => {

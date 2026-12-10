@@ -82,6 +82,14 @@ export const EditItemModal: React.FC<Props> = ({
     [existingItems]
   );
 
+  // The alert counts single items, but people think in packs ("tell me at 2 packs of 24"): say so,
+  // with the number to type, whenever this item comes in packs of more than one.
+  const alertPackSize = useMemo(() => {
+    if (isMeasured(unitCode)) return null;
+    const sizes = skus.map((s) => Number(s.packSize)).filter((n) => Number.isFinite(n) && n > 1);
+    return sizes.length > 0 ? Math.max(...sizes) : null;
+  }, [skus, unitCode]);
+
   useEffect(() => {
     let cancelled = false;
     skusApi
@@ -329,9 +337,16 @@ export const EditItemModal: React.FC<Props> = ({
                 </FormField>
               </div>
               <p className="stock-form-note">
-                Both in {unitCode === "ea" || !unitCode ? "items" : unitShort(unitCode)}. You’ll see a “Low”
-                tag when stock drops below the first number. “Usually buy” is how much you normally order
-                when it does.
+                Both in {unitCode === "ea" || !unitCode ? "single items" : unitShort(unitCode)}, not packs. You’ll see
+                a “Low” tag, and this item will show on Home, when stock drops to the first number or
+                below. “Usually buy” is how much you normally order when it does.
+                {alertPackSize ? (
+                  <>
+                    {" "}
+                    A pack of {alertPackSize} counts as {alertPackSize}, so to be told when you’re down to 2
+                    packs, enter {alertPackSize * 2}.
+                  </>
+                ) : null}
               </p>
             </div>
           ) : null}
