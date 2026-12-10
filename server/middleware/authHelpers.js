@@ -8,6 +8,7 @@ import {
   provisionOrganizationWithTeam,
 } from "../db.js";
 import { getEffectivePlan, getPlanLimits } from "../trialManager.js";
+import { normalizeCurrency, normalizeUnitSystem } from "../regionalSettings.js";
 
 export const VALID_TEAM_ROLES = new Set(["owner", "member", "viewer"]);
 
@@ -23,7 +24,7 @@ export function createAuthenticateToken(JWT_SECRET) {
 
     jwt.verify(token, JWT_SECRET, (err, user) => {
       if (err) {
-        return res.status(403).json({ message: "Invalid or expired token" });
+        return res.status(403).json({ message: "Your session has expired. Please sign in again." });
       }
       req.user = user;
       next();
@@ -86,6 +87,8 @@ export function buildAuthUserPayload(ctx) {
     allowedPages: user.allowedPages ?? null,
     allowedPropertyIds: user.allowedPropertyIds ?? null,
     memberships: ctx.memberships ?? [],
+    unitSystem: normalizeUnitSystem(team?.unitSystem),
+    currency: normalizeCurrency(team?.currency),
   };
 }
 

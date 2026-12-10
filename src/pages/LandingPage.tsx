@@ -64,7 +64,7 @@ export const LandingPage: React.FC = () => {
     } catch (err) {
       setSupportResult({
         ok: false,
-        message: err instanceof Error ? err.message : "Failed to send. Please try again.",
+        message: err instanceof Error ? err.message : "Couldn’t send your message. Please try again.",
       });
     } finally {
       setSupportSending(false);
@@ -83,10 +83,10 @@ export const LandingPage: React.FC = () => {
             </div>
             <div className="landing-nav-links">
               <button onClick={() => navigate("/login")} className="nav-button secondary">
-                Sign In
+                Sign in
               </button>
               <button onClick={handleGetStarted} className="nav-button primary">
-                Get Started
+                Get started
               </button>
             </div>
           </nav>
@@ -96,11 +96,11 @@ export const LandingPage: React.FC = () => {
               Why Stock Stay?
             </h1>
             <p className="hero-subtitle hero-lead">
-              Inventory management built for short-term rental hosts and property managers. Track supplies across your Airbnb, VRBO, and vacation rental properties in one place. Spend less time on spreadsheets and more time growing your STR business. Start free, add properties as you grow.
+              Stock tracking built for short-term rental hosts and property managers. Keep track of supplies across your Airbnb, VRBO, and vacation rental properties in one place. Spend less time on spreadsheets and more time growing your rental business. Start free, add properties as you grow.
             </p>
             <div className="hero-cta">
               <button onClick={handleGetStarted} className="cta-button primary">
-                Start Free Trial
+                Start free trial
               </button>
               <button onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })} className="cta-button secondary">
                 Demo
@@ -114,79 +114,79 @@ export const LandingPage: React.FC = () => {
       {/* Features Section */}
       <section id="features" className="landing-features">
         <div className="landing-container">
-          <h2 className="section-title">Built for Short-Term Rentals</h2>
+          <h2 className="section-title">Built for short-term rentals</h2>
           <p className="section-subtitle">
-            Everything Airbnb and VRBO hosts need to manage supplies, turnovers, and billing
+            Everything Airbnb and VRBO hosts need to manage supplies and bill owners for what they use
           </p>
 
           <div className="features-grid">
             <div className="feature-card">
               <div className="feature-icon"><Icon name="stock" size={22} /></div>
-              <h3>Supplies Per Property</h3>
+              <h3>Supplies for each property</h3>
               <p>
-                Track toiletries, linens, cleaning supplies, and coffee pods for each Airbnb or vacation rental. Get low-stock alerts before turnovers so you're never caught short.
+                Track toiletries, linens, cleaning supplies, and coffee pods for each Airbnb or vacation rental. Get low-stock alerts before your next guests arrive so you're never caught short.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Icon name="refresh" size={22} /></div>
-              <h3>Transfers & Restocking</h3>
+              <h3>Sending stock to properties</h3>
               <p>
-                Move supplies between properties with one click. Auto-generated shopping lists from low-stock items so you know exactly what to buy before your next guest arrives.
+                Send supplies to a property, or move them between properties, with a few clicks. Get a shopping list of items running low so you know exactly what to buy before your next guest arrives.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Icon name="user" size={22} /></div>
-              <h3>Owner & Guest Contacts</h3>
+              <h3>Client details</h3>
               <p>
-                Keep property owner and guest contact details organized. Link them to invoices for easy owner reimbursement and pass-through billing.
+                Keep your property owners’ contact details in one place, and attach them to invoices so you can bill owners for what you used.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Icon name="document" size={22} /></div>
-              <h3>Owner Invoicing</h3>
+              <h3>Billing your clients</h3>
               <p>
-                Bill property owners for supplies used at their rentals. Create invoices, export to PDF, and keep billing organized across all your managed properties.
+                Bill property owners for supplies used at their rentals. Create invoices, email them with a PDF, and keep billing organized across all the properties you manage.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Icon name="home" size={22} /></div>
-              <h3>Turnover Tracking</h3>
+              <h3>Track what each stay uses</h3>
               <p>
-                Log what's used after each guest checkout. Track consumption per property so you know which listings use more supplies and can bill owners accurately.
+                Log what's used after each guest checks out. See what each property uses so you know which listings need more supplies and can bill owners accurately.
               </p>
             </div>
 
             <div className="feature-card">
               <div className="feature-icon"><Icon name="clients" size={22} /></div>
-              <h3>Team for Cleaners & Co-hosts</h3>
+              <h3>Team for cleaners and co-hosts</h3>
               <p>
-                Invite your cleaning crew or co-hosts with role-based access. Control who sees which properties and pages. Perfect for STR management teams.
+                Invite your cleaning crew or co-hosts and choose what each person can see and do, including which properties and pages they can open. Perfect for rental management teams.
               </p>
             </div>
           </div>
 
           {/* Coming Soon */}
           <div className="coming-soon-block">
-            <span className="coming-soon-badge">Coming Soon</span>
+            <span className="coming-soon-badge">Coming soon</span>
             <div className="coming-soon-items">
               <div className="coming-soon-item">
                 <h3 className="coming-soon-title">Integration with Airbnb & VRBO for cleaning scheduling</h3>
                 <p className="coming-soon-text">
-                  Sync your stays with Stock Stay and schedule cleanings automatically. One place for inventory, turnovers, and your short-term rental workflow.
+                  Sync your stays with Stock Stay and schedule cleanings automatically. One place for your stock, your cleanings, and your short-term rental routine.
                 </p>
               </div>
               <div className="coming-soon-item">
-                <h3 className="coming-soon-title">Snap a receipt or scan a barcode — straight into your inventory</h3>
+                <h3 className="coming-soon-title">Snap a receipt or scan a barcode and add it straight to your stock</h3>
                 <p className="coming-soon-text">
-                  Take a photo of a receipt or scan product barcodes and we’ll add items to your inventory for you. Less typing, faster restocking.
+                  Take a photo of a receipt or scan product barcodes and we’ll add the items to your stock for you. Less typing, faster restocking.
                 </p>
               </div>
               <div className="coming-soon-item">
-                <h3 className="coming-soon-title">Invoices linked to QuickBooks</h3>
+                <h3 className="coming-soon-title">Send invoices to QuickBooks</h3>
                 <p className="coming-soon-text">
                   Send your Stock Stay invoices straight to QuickBooks. Keep your books in sync without re-entering data or switching apps.
                 </p>
@@ -199,10 +199,10 @@ export const LandingPage: React.FC = () => {
       {/* Pricing Section */}
       <section id="pricing" className="landing-pricing">
         <div className="landing-container">
-          <h2 className="section-title">Simple, Transparent Pricing</h2>
+          <h2 className="section-title">Simple, transparent pricing</h2>
           <p className="section-subtitle">
             {free
-              ? `Free: ${free.maxProperties} property, ${free.maxUsers} user, ${free.maxInventoryItems} items. Starter and Pro add more capacity.`
+              ? `Free: ${free.maxProperties} property, ${free.maxUsers} user, ${free.maxSupplyItems} item types. Starter and Pro add more capacity.`
               : "Free, Starter, and Pro plans for teams of all sizes."}
           </p>
 
@@ -237,21 +237,23 @@ export const LandingPage: React.FC = () => {
                 {(free?.marketingFeatures || [
                   "1 property",
                   "1 user (just you)",
-                  "Inventory tracking",
-                  "Up to 10 items",
+                  "Stock tracking",
+                  "1 storage location",
+                  "Up to 10 item types",
+                  "Up to 15 brands & sizes",
                   "No credit card required",
                 ]).map((line) => (
                   <li key={line}><Icon name="check" size={14} /> {line}</li>
                 ))}
               </ul>
               <button onClick={handleGetStarted} className="pricing-button">
-                Get Started Free
+                Get started free
               </button>
             </div>
 
             {/* Starter Plan */}
             <div className="pricing-card featured">
-              <div className="pricing-badge"><Icon name="star" size={13} /> Most Popular</div>
+              <div className="pricing-badge"><Icon name="star" size={13} /> Most popular</div>
               <div className="pricing-header">
                 <h3>{starter?.name || "Starter"}</h3>
                 <div className="pricing-price">
@@ -284,7 +286,7 @@ export const LandingPage: React.FC = () => {
                 ))}
               </ul>
               <button onClick={handleGetStarted} className="pricing-button primary">
-                Start Starter Plan
+                Start Starter plan
               </button>
             </div>
 
@@ -325,7 +327,7 @@ export const LandingPage: React.FC = () => {
                 ))}
               </ul>
               <button onClick={handleGetStarted} className="pricing-button">
-                Start Free Trial
+                Start free trial
               </button>
             </div>
           </div>
@@ -335,12 +337,12 @@ export const LandingPage: React.FC = () => {
       {/* CTA Section */}
       <section className="landing-cta">
         <div className="landing-container">
-          <h2 className="cta-title">Ready to Simplify Your STR Operations?</h2>
+          <h2 className="cta-title">Ready to simplify your rental operations?</h2>
           <p className="cta-subtitle">
-            Join short-term rental hosts who've stopped using spreadsheets for supplies. Track inventory, bill owners, and manage turnovers in one place.
+            Join short-term rental hosts who've stopped using spreadsheets for supplies. Track your stock, bill owners, and stay on top of what each property uses in one place.
           </p>
           <button onClick={handleGetStarted} className="cta-button large">
-            Start Your Free Trial
+            Start your free trial
           </button>
         </div>
       </section>
@@ -368,7 +370,7 @@ export const LandingPage: React.FC = () => {
               </a>
               <Link to="/terms">Terms</Link>
               <Link to="/privacy">Privacy</Link>
-              <Link to="/login">Sign In</Link>
+              <Link to="/login">Sign in</Link>
             </div>
           </div>
           <div className="footer-copyright">
@@ -381,7 +383,7 @@ export const LandingPage: React.FC = () => {
       <Modal
         open={supportOpen}
         onClose={() => setSupportOpen(false)}
-        title="Contact Support"
+        title="Contact support"
         busy={supportSending}
         maxWidth="440px"
       >

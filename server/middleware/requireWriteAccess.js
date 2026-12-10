@@ -17,7 +17,7 @@ export function createRequireWriteAccess({ loadCurrentUser }) {
       if (user.teamRole === "viewer") {
         return res.status(403).json({
           code: "VIEWER_READ_ONLY",
-          message: "Viewers have read-only access and cannot make changes.",
+          message: "Viewers can look but can't make changes.",
         });
       }
       next();

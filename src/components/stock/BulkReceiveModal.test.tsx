@@ -182,7 +182,7 @@ describe("BulkReceiveModal", () => {
   it("explains plan limits with a link to plans", async () => {
     const user = userEvent.setup();
     receiveMock.mockRejectedValueOnce(
-      new ApiError("SKUs limit reached (15/15). Upgrade your plan to add more.", 403, {
+      new ApiError("You've reached your plan's limit of 15 brands & sizes. Upgrade to add more.", 403, {
         code: "PLAN_LIMIT",
       })
     );
@@ -192,7 +192,7 @@ describe("BulkReceiveModal", () => {
     await user.type(screen.getByLabelText("How many bought, row 1"), "2");
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
-    expect(await screen.findByText(/limit reached/)).toBeInTheDocument();
+    expect(await screen.findByText(/reached your plan's limit of 15 brands & sizes/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
   });
 

@@ -185,7 +185,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({
     <div className="app-shell">
       <header className="app-header">
         <Link to="/dashboard" className="app-header-brand">
-          <img src="/logo.png" alt="StockStay" className="app-logo" />
+          <img src="/logo.png" alt="Stock Stay" className="app-logo" />
           <div>
             <h1 className="brand-name">
               <span className="brand-stock">Stock</span>

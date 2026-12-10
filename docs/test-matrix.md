@@ -63,6 +63,9 @@ Frontend: `npm test -- --run` from repo root.
 | E5-9 | covered | `e3-e5-stock-flow.test.js` transfer |
 | E5-10 | covered | `e4-e5-flow.test.js` insufficient stock |
 | E5-11 | covered | `QuantityField.test.tsx`; `StockFlowWording.test.tsx` (unit hints, usual-items grouping, exact Return all / Move all); `format.test.ts`; `server/tests/unit/decimalDisplay.test.js` |
+| E5-12 | covered | `server/tests/api/regional-settings.test.js` (defaults, owner-only, validation, US units exist, fl oz pack names); `src/utils/unitsUs.test.ts`; `src/components/stock/CountingField.test.tsx` (per-system options, existing unit kept) |
+| E5-13 | covered | `regional-settings.test.js` (invoice currency written at creation, unchanged by later setting changes); `server/tests/unit/regionalFormatting.test.js` (email money text, PDF currency); `src/utils/currency.test.ts` |
+| E5-14 | covered | `StockFlowWording.test.tsx` (retired-term guard); `plainLanguageMessages.test.js` (server messages, invoice lines, CSV headers); `FormField.test.tsx` (help line); updated wording assertions across page tests |
 | E6-1 | covered | `e6-billing.test.js` + `unit/clientBilling.test.js` |
 | E6-2 | covered | `e6-billing.test.js` |
 | E6-3 | covered | `e6-billing.test.js` |

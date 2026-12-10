@@ -13,7 +13,7 @@ type Props = {
 };
 
 /**
- * Shared overlay shell for Replenish / Return / Transfer modals.
+ * Shared overlay shell for Send stock / Return / Transfer modals.
  */
 export const StockFlowModal: React.FC<Props> = ({
   title,

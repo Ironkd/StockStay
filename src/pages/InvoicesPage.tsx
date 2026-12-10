@@ -256,7 +256,7 @@ export const InvoicesPage: React.FC = () => {
         setSentPage(data.sent.page);
       }
     } catch (error) {
-      setInvoiceError(error instanceof Error ? error.message : "Failed to load invoices");
+      setInvoiceError(error instanceof Error ? error.message : "Couldn’t load your invoices. Please try again.");
       setInvoiceData(createEmptyPaginatedResponse());
     } finally {
       setLoadingInvoices(false);
@@ -422,7 +422,7 @@ export const InvoicesPage: React.FC = () => {
 
   const addItemToInvoice = () => {
     if (!currentItem.name.trim() || currentItem.quantity <= 0) {
-      toast.error("Please enter an item name and quantity");
+      toast.error("Enter an item name and a quantity.");
       return;
     }
 
@@ -451,13 +451,13 @@ export const InvoicesPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.invoiceNumber || !formData.clientId) {
-      toast.error("Invoice number and client are required");
+      toast.error("Enter an invoice number and choose a client.");
       return;
     }
 
     const selectedClient = clients.find((client) => client.id === formData.clientId);
     if (!selectedClient) {
-      toast.error("Please select a valid client");
+      toast.error("Choose a client from the list.");
       return;
     }
 
@@ -491,7 +491,7 @@ export const InvoicesPage: React.FC = () => {
           invoiceData as Omit<Invoice, "id" | "createdAt" | "updatedAt">
         );
       } else {
-        throw new Error("Cannot create a scheduled invoice from this form.");
+        throw new Error("Invoices for a billing period are made with Create draft invoices.");
       }
 
       await refreshAllInvoiceData();
@@ -540,7 +540,7 @@ export const InvoicesPage: React.FC = () => {
         await refreshAllInvoiceData();
         toast.success(result?.message || "Invoice deleted");
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to delete invoice");
+        toast.error(error instanceof Error ? error.message : "Couldn’t delete the invoice. Please try again.");
       } finally {
         setDeleteInvoiceId(null);
       }
@@ -561,12 +561,15 @@ export const InvoicesPage: React.FC = () => {
       setSendPreviewInvoice(null);
       toast.success(`Invoice #${sendPreviewInvoice.invoiceNumber} sent to ${clientEmail}.`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to send invoice. Please try again.";
+      const message = err instanceof Error ? err.message : "Couldn’t send the invoice. Please try again.";
       toast.error(message);
     } finally {
       setSendingInvoice(false);
     }
   };
+
+  /** The invoice being edited keeps its own currency; a brand-new one uses the team default. */
+  const formCurrency = editingInvoice?.currency;
 
   const previewClientEmail = sendPreviewInvoice
     ? clients.find((client) => client.id === sendPreviewInvoice.clientId)?.email?.trim()
@@ -582,7 +585,7 @@ export const InvoicesPage: React.FC = () => {
         <td>{formatCalendarDate(invoice.date)}</td>
         <td>{formatCalendarDate(invoice.dueDate)}</td>
         <td>{getBillingPeriodLabel(invoice)}</td>
-        <td>{formatCurrency(invoice.total)}</td>
+        <td>{formatCurrency(invoice.total, invoice.currency)}</td>
         <td>
           <Badge tone={getStatusTone(invoice.status)}>{invoice.status.toUpperCase()}</Badge>
         </td>
@@ -593,7 +596,7 @@ export const InvoicesPage: React.FC = () => {
                 size="sm"
                 className="invoice-send-button"
                 onClick={() => setSendPreviewInvoice(invoice)}
-                title="Send to client (HTML + PDF)"
+                title="Email this invoice to your client (with PDF)"
                 disabled={invoice.status === "paid"}
               >
                 Send
@@ -605,11 +608,11 @@ export const InvoicesPage: React.FC = () => {
                 invoicesApi
                   .exportCsv(invoice.id, invoice.invoiceNumber)
                   .catch((err) =>
-                    toast.error(err instanceof Error ? err.message : "Export failed")
+                    toast.error(err instanceof Error ? err.message : "Couldn’t download the spreadsheet. Please try again.")
                   )
               }
-              title="Export CSV"
-              aria-label={`Export invoice ${invoice.invoiceNumber} as CSV`}
+              title="Download as spreadsheet (CSV)"
+              aria-label={`Download invoice ${invoice.invoiceNumber} as a spreadsheet (CSV)`}
             >
               <Icon name="download" size={16} />
             </button>
@@ -660,8 +663,7 @@ export const InvoicesPage: React.FC = () => {
       >
         {editingInvoice?.status === "sent" ? (
           <p className="form-banner error">
-            This invoice has already been emailed. Saving updates the record only and does not
-            send a revised invoice automatically.
+            This invoice has already been emailed. Saving changes won’t email the client again.
           </p>
         ) : null}
         <form onSubmit={handleSubmit} className="stacked-form">
@@ -738,7 +740,7 @@ export const InvoicesPage: React.FC = () => {
                 />
               )}
             </FormField>
-            <FormField label="Status">
+            <FormField label="Status" help="A draft hasn’t been sent to the client yet.">
               {(inputProps) => (
                 <select
                   {...inputProps}
@@ -797,7 +799,7 @@ export const InvoicesPage: React.FC = () => {
                   />
                 )}
               </FormField>
-              <FormField label="Unit price" required>
+              <FormField label="Price each" required>
                 {(inputProps) => (
                   <input
                     {...inputProps}
@@ -833,7 +835,7 @@ export const InvoicesPage: React.FC = () => {
                     <tr>
                       <th>Item</th>
                       <th>Quantity</th>
-                      <th>Unit price</th>
+                      <th>Price each</th>
                       <th>Total</th>
                       <th>Action</th>
                     </tr>
@@ -843,8 +845,8 @@ export const InvoicesPage: React.FC = () => {
                       <tr key={item.id}>
                         <td>{item.name}</td>
                         <td>{formatQty(item.quantity)}</td>
-                        <td>{formatCurrency(item.unitPrice)}</td>
-                        <td>{formatCurrency(item.total)}</td>
+                        <td>{formatCurrency(item.unitPrice, formCurrency)}</td>
+                        <td>{formatCurrency(item.total, formCurrency)}</td>
                         <td>
                           <button
                             type="button"
@@ -866,13 +868,13 @@ export const InvoicesPage: React.FC = () => {
 
             <div className="invoice-totals">
               <div>
-                <strong>Subtotal:</strong> {formatCurrency(calculations.subtotal)}
+                <strong>Subtotal:</strong> {formatCurrency(calculations.subtotal, formCurrency)}
               </div>
               <div>
-                <strong>Tax:</strong> {formatCurrency(calculations.taxAmount)}
+                <strong>Tax:</strong> {formatCurrency(calculations.taxAmount, formCurrency)}
               </div>
               <div className="invoice-total">
-                <strong>Total:</strong> {formatCurrency(calculations.total)}
+                <strong>Total:</strong> {formatCurrency(calculations.total, formCurrency)}
               </div>
             </div>
           </div>
@@ -895,7 +897,7 @@ export const InvoicesPage: React.FC = () => {
               Cancel
             </Button>
             <Button type="submit">
-              {editingInvoice ? "Save Changes" : "Create Invoice"}
+              {editingInvoice ? "Save changes" : "Create invoice"}
             </Button>
           </div>
         </form>
@@ -957,8 +959,8 @@ export const InvoicesPage: React.FC = () => {
                   <thead>
                     <tr>
                       <th>Item</th>
-                      <th>Qty</th>
-                      <th>Price</th>
+                      <th>Quantity</th>
+                      <th>Price each</th>
                       <th>Total</th>
                     </tr>
                   </thead>
@@ -967,8 +969,8 @@ export const InvoicesPage: React.FC = () => {
                       <tr key={item.id}>
                         <td>{item.name}</td>
                         <td>{formatQty(item.quantity)}</td>
-                        <td>{formatCurrency(item.unitPrice)}</td>
-                        <td>{formatCurrency(item.total)}</td>
+                        <td>{formatCurrency(item.unitPrice, sendPreviewInvoice.currency)}</td>
+                        <td>{formatCurrency(item.total, sendPreviewInvoice.currency)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -977,13 +979,13 @@ export const InvoicesPage: React.FC = () => {
 
               <div className="invoice-preview-summary">
                 <p>
-                  <strong>Subtotal:</strong> {formatCurrency(sendPreviewInvoice.subtotal)}
+                  <strong>Subtotal:</strong> {formatCurrency(sendPreviewInvoice.subtotal, sendPreviewInvoice.currency)}
                 </p>
                 <p>
-                  <strong>Tax:</strong> {formatCurrency(sendPreviewInvoice.tax)}
+                  <strong>Tax:</strong> {formatCurrency(sendPreviewInvoice.tax, sendPreviewInvoice.currency)}
                 </p>
                 <p className="invoice-preview-total">
-                  <strong>Total:</strong> {formatCurrency(sendPreviewInvoice.total)}
+                  <strong>Total:</strong> {formatCurrency(sendPreviewInvoice.total, sendPreviewInvoice.currency)}
                 </p>
               </div>
 
@@ -1028,12 +1030,12 @@ export const InvoicesPage: React.FC = () => {
         }
         actions={
           <div className="invoice-totals-bar">
-            <span className="invoice-total-item">
-              <strong>Draft pipeline</strong> ({summary.draftCount}):{" "}
+            <span className="invoice-total-item" title="Drafts haven’t been sent to the client yet">
+              <strong>Drafts</strong> ({summary.draftCount}):{" "}
               {formatCurrency(summary.draftTotal)}
             </span>
             <span className="invoice-total-item">
-              <strong>Outstanding</strong> (sent + overdue, {summary.outstandingCount}):{" "}
+              <strong>Unpaid</strong> (sent + overdue, {summary.outstandingCount}):{" "}
               {formatCurrency(summary.outstandingTotal)}
             </span>
             <span className="invoice-total-item">
@@ -1066,19 +1068,19 @@ export const InvoicesPage: React.FC = () => {
                 setGenerateMessage(
                   result.count > 0
                     ? `Created ${result.count} draft invoice${result.count === 1 ? "" : "s"}.`
-                    : "No new drafts — no closed periods with unbilled lines, or invoices already exist."
+                    : "No new draft invoices. Either nothing is waiting to be invoiced yet, or invoices already exist for those periods."
                 );
                 await refreshAllInvoiceData();
               } catch (err) {
                 setGenerateMessage(
-                  err instanceof Error ? err.message : "Failed to generate drafts"
+                  err instanceof Error ? err.message : "Couldn’t create the draft invoices. Please try again."
                 );
               } finally {
                 setGeneratingDrafts(false);
               }
             }}
           >
-            {generatingDrafts ? "Generating…" : "Generate drafts"}
+            {generatingDrafts ? "Creating…" : "Create draft invoices"}
           </Button>
         ) : null}
         <Button
@@ -1087,13 +1089,13 @@ export const InvoicesPage: React.FC = () => {
             try {
               await invoicesApi.exportAllCsv();
             } catch (err) {
-              setGenerateMessage(err instanceof Error ? err.message : "CSV export failed");
+              setGenerateMessage(err instanceof Error ? err.message : "Couldn’t download the spreadsheet. Please try again.");
             }
           }}
         >
-          Export CSV
+          Download spreadsheet (CSV)
         </Button>
-        {canWrite ? <Button onClick={openCreateForm}>Create Invoice</Button> : null}
+        {canWrite ? <Button onClick={openCreateForm}>Create invoice</Button> : null}
       </div>
 
       {loadingInvoices ? (
@@ -1109,21 +1111,21 @@ export const InvoicesPage: React.FC = () => {
       ) : null}
 
       <CollapsibleSection
-        title={`Unbilled charges & credits (${visibleUnbilledLines.length})`}
+        title={`Not yet invoiced (${visibleUnbilledLines.length})`}
         open={sectionVisibility.unbilled}
         onToggle={() => toggleSection("unbilled")}
         className="invoice-section-card"
       >
         <div className="invoice-section-body">
           <p className="invoice-section-copy">
-            These lines are included when you click <strong>Generate drafts</strong> for each
-            client&apos;s closed billing period (per client frequency, team timezone). Credits are
-            returns with negative amounts.
+            When you click <strong>Create draft invoices</strong>, these are added to each client&apos;s
+            invoice once their billing period (weekly, biweekly or monthly) has ended. Credits are
+            returned items.
             {propertyIdFilter ? " Filtered to the selected property." : ""}
           </p>
           {visibleUnbilledLines.length === 0 ? (
             <EmptyState
-              title="No unbilled charges or credits"
+              title="Nothing is waiting to be invoiced"
             />
           ) : (
             <>
@@ -1140,7 +1142,7 @@ export const InvoicesPage: React.FC = () => {
                       <th>Client</th>
                       <th>Property</th>
                       <th>Item</th>
-                      <th>Qty</th>
+                      <th>Quantity</th>
                       <th>Amount</th>
                       <th>Date</th>
                     </tr>
@@ -1174,7 +1176,7 @@ export const InvoicesPage: React.FC = () => {
       {!loadingInvoices && !invoiceError ? (
         <>
           <CollapsibleSection
-            title="Billed by month · Who received what"
+            title="Invoiced by month"
             open={sectionVisibility.soldByMonth}
             onToggle={() => toggleSection("soldByMonth")}
             className="invoice-section-card sold-by-month-panel"
@@ -1228,7 +1230,8 @@ export const InvoicesPage: React.FC = () => {
                         <h4 className="sold-by-month-client-name">{clientName}</h4>
                         <span className="sold-by-month-client-total">
                           {formatCurrency(
-                            clientInvoices.reduce((sum, invoice) => sum + invoice.total, 0)
+                            clientInvoices.reduce((sum, invoice) => sum + invoice.total, 0),
+                            clientInvoices[0]?.currency
                           )}
                         </span>
                       </div>
@@ -1239,8 +1242,8 @@ export const InvoicesPage: React.FC = () => {
                               <th>Invoice</th>
                               <th>Billed on</th>
                               <th>Item</th>
-                              <th>Qty</th>
-                              <th>Unit price</th>
+                              <th>Quantity</th>
+                              <th>Price each</th>
                               <th>Total</th>
                             </tr>
                           </thead>
@@ -1254,7 +1257,7 @@ export const InvoicesPage: React.FC = () => {
                                       #{invoice.invoiceNumber}
                                     </div>
                                     <div className="invoice-table-secondary">
-                                      {formatCurrency(invoice.total)} ·{" "}
+                                      {formatCurrency(invoice.total, invoice.currency)} ·{" "}
                                       {MONTH_NAMES[
                                         (invoiceYearMonth?.month ?? selectedMonth) - 1
                                       ]}{" "}
@@ -1264,8 +1267,8 @@ export const InvoicesPage: React.FC = () => {
                                   <td>{formatCalendarDate(invoice.date)}</td>
                                   <td>{item.name}</td>
                                   <td>{formatQty(item.quantity)}</td>
-                                  <td>{formatCurrency(item.unitPrice)}</td>
-                                  <td>{formatCurrency(item.total)}</td>
+                                  <td>{formatCurrency(item.unitPrice, invoice.currency)}</td>
+                                  <td>{formatCurrency(item.total, invoice.currency)}</td>
                                 </tr>
                               ));
                             })}
@@ -1289,7 +1292,7 @@ export const InvoicesPage: React.FC = () => {
               {activeInvoices.length === 0 ? (
                 <EmptyState
                   title="No active invoices"
-                  primaryLabel={canWrite ? "Create Invoice" : undefined}
+                  primaryLabel={canWrite ? "Create invoice" : undefined}
                   onPrimary={canWrite ? openCreateForm : undefined}
                 />
               ) : (

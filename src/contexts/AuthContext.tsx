@@ -2,12 +2,17 @@ import React, { useState, useEffect } from "react";
 import { authApi } from "../services/authApi";
 import { invalidateApiCache } from "../config/api";
 import { AuthContext } from "./authContextInstance";
+import { setDisplayCurrency } from "../utils/format";
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children
 }) => {
   const [user, setUser] = useState<import("../services/authApi").AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Set during render (not in an effect) so children format money in the team's currency on the
+  // very first paint. It is idempotent, and signing out resets it to USD.
+  setDisplayCurrency(user?.currency);
 
   useEffect(() => {
     const checkAuth = async () => {

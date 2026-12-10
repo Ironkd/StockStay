@@ -20,12 +20,20 @@ import { teamApi } from "../services/teamApi";
 import { propertiesApi } from "../services/propertiesApi";
 import { AddressAutocomplete } from "../components/AddressAutocomplete";
 import { track } from "../lib/analytics";
+import {
+  CURRENCY_OPTIONS,
+  UNIT_SYSTEM_OPTIONS,
+  normalizeCurrency,
+  normalizeUnitSystem,
+  type CurrencyCode,
+  type UnitSystem,
+} from "../utils/regional";
 import type { TeamData, TeamMemberInfo, TeamInvitationInfo } from "../types";
 import type { Property } from "../types";
 
 const PAGE_KEYS = [
   { key: "home", label: "Home" },
-  { key: "inventory", label: "Stock & Properties" },
+  { key: "inventory", label: "Stock and Properties" },
   { key: "shopping-list", label: "Shopping List" },
   { key: "clients", label: "Clients" },
   { key: "invoices", label: "Billing" },
@@ -34,17 +42,17 @@ const PAGE_KEYS = [
 ] as const;
 
 const BILLING_TIMEZONES = [
-  { value: "America/Toronto", label: "America/Toronto (Eastern)" },
-  { value: "America/Winnipeg", label: "America/Winnipeg (Central)" },
-  { value: "America/Edmonton", label: "America/Edmonton (Mountain)" },
-  { value: "America/Vancouver", label: "America/Vancouver (Pacific)" },
-  { value: "America/Halifax", label: "America/Halifax (Atlantic)" },
-  { value: "America/St_Johns", label: "America/St_Johns (Newfoundland)" },
-  { value: "America/New_York", label: "America/New_York" },
-  { value: "America/Chicago", label: "America/Chicago" },
-  { value: "America/Denver", label: "America/Denver" },
-  { value: "America/Los_Angeles", label: "America/Los_Angeles" },
-  { value: "UTC", label: "UTC" },
+  { value: "America/Toronto", label: "Eastern Time (Toronto)" },
+  { value: "America/Winnipeg", label: "Central Time (Winnipeg)" },
+  { value: "America/Edmonton", label: "Mountain Time (Edmonton)" },
+  { value: "America/Vancouver", label: "Pacific Time (Vancouver)" },
+  { value: "America/Halifax", label: "Atlantic Time (Halifax)" },
+  { value: "America/St_Johns", label: "Newfoundland Time (St. John’s)" },
+  { value: "America/New_York", label: "Eastern Time (New York)" },
+  { value: "America/Chicago", label: "Central Time (Chicago)" },
+  { value: "America/Denver", label: "Mountain Time (Denver)" },
+  { value: "America/Los_Angeles", label: "Pacific Time (Los Angeles)" },
+  { value: "UTC", label: "Universal Time (UTC)" },
 ] as const;
 
 type AccessFormState = {
@@ -144,6 +152,9 @@ export const SettingsPage: React.FC = () => {
   const [savingName, setSavingName] = useState(false);
   const [billingTimezoneEdit, setBillingTimezoneEdit] = useState("America/Toronto");
   const [savingTimezone, setSavingTimezone] = useState(false);
+  const [unitSystemEdit, setUnitSystemEdit] = useState<UnitSystem>("both");
+  const [currencyEdit, setCurrencyEdit] = useState<CurrencyCode>("USD");
+  const [savingRegional, setSavingRegional] = useState(false);
   const [newTeamName, setNewTeamName] = useState("");
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [createTeamError, setCreateTeamError] = useState<string | null>(null);
@@ -244,9 +255,11 @@ export const SettingsPage: React.FC = () => {
       setTeamData(data);
       setTeamNameEdit(data.team.name);
       setBillingTimezoneEdit(data.team.billingTimezone || "America/Toronto");
+      setUnitSystemEdit(normalizeUnitSystem(data.team.unitSystem));
+      setCurrencyEdit(normalizeCurrency(data.team.currency));
       setOrgNameEdit(data.organization?.name ?? data.team.organizationName ?? "");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load team");
+      setError(err instanceof Error ? err.message : "Couldn’t load your settings. Please try again.");
     }
   };
 
@@ -345,9 +358,29 @@ export const SettingsPage: React.FC = () => {
       );
       setBillingTimezoneEdit(team.billingTimezone || tz);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save billing timezone");
+      setError(err instanceof Error ? err.message : "Couldn’t save the billing time zone. Please try again.");
     } finally {
       setSavingTimezone(false);
+    }
+  };
+
+  const handleSaveRegional = async () => {
+    if (!teamData || !isTeamOwner) return;
+    setSavingRegional(true);
+    setError(null);
+    try {
+      const { team } = await teamApi.updateRegional({ unitSystem: unitSystemEdit, currency: currencyEdit });
+      const unitSystem = normalizeUnitSystem(team.unitSystem);
+      const currency = normalizeCurrency(team.currency);
+      setTeamData((prev) => (prev ? { ...prev, team: { ...prev.team, unitSystem, currency } } : null));
+      setUnitSystemEdit(unitSystem);
+      setCurrencyEdit(currency);
+      // The rest of the app reads these from the signed-in user.
+      updateUser({ unitSystem, currency });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't save these settings. Please try again.");
+    } finally {
+      setSavingRegional(false);
     }
   };
 
@@ -358,12 +391,10 @@ export const SettingsPage: React.FC = () => {
       const { url } = await teamApi.getBillingPortalUrl();
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to open billing portal";
+      const msg = err instanceof Error ? err.message : "Couldn’t open the billing page. Please try again.";
       setError(msg);
       if (/load failed|request url|cors|vite_api_base_url/i.test(msg)) {
-        setError(
-          `${msg} If your app and API are on different domains, add this site's URL (${window.location.origin}) to the backend CORS_ORIGIN env var (e.g. on Railway: Variables → CORS_ORIGIN).`
-        );
+        setError("We couldn’t reach the billing page. Please try again, or contact support if this keeps happening.");
       }
     } finally {
       setBillingLoading(false);
@@ -376,7 +407,7 @@ export const SettingsPage: React.FC = () => {
       const { url } = await teamApi.createCheckoutSession({ plan: "pro", billingPeriod: "monthly" });
       window.location.href = url;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to start checkout");
+      setError(err instanceof Error ? err.message : "Couldn’t start checkout. Please try again.");
       setCheckoutLoading(false);
     }
   };
@@ -404,7 +435,7 @@ export const SettingsPage: React.FC = () => {
       setInviteEmail("");
       setInviteAccess(emptyAccessForm);
     } catch (err) {
-      setInviteError(err instanceof Error ? err.message : "Failed to create invitation");
+      setInviteError(err instanceof Error ? err.message : "Couldn’t send the invitation. Please try again.");
     } finally {
       setInviteSubmitting(false);
     }
@@ -508,7 +539,7 @@ export const SettingsPage: React.FC = () => {
       setShowOrgEditModal(false);
     } catch (err) {
       console.error(err);
-      setError(err instanceof Error ? err.message : "Failed to save organization");
+      setError(err instanceof Error ? err.message : "Couldn’t save the company details. Please try again.");
     } finally {
       setInvoiceStyleSaving(false);
     }
@@ -525,7 +556,7 @@ export const SettingsPage: React.FC = () => {
       await loadTeam();
       setOrgPanel("team");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to open team");
+      setError(err instanceof Error ? err.message : "Couldn’t open that team. Please try again.");
     } finally {
       setSwitchingTeam(false);
     }
@@ -630,7 +661,7 @@ export const SettingsPage: React.FC = () => {
     } catch (err) {
       setSupportResult({
         ok: false,
-        message: err instanceof Error ? err.message : "Failed to send. Please try again.",
+        message: err instanceof Error ? err.message : "Couldn’t send your message. Please try again.",
       });
     } finally {
       setSupportSending(false);
@@ -654,7 +685,7 @@ export const SettingsPage: React.FC = () => {
       updateUser(updated);
       await refreshUser();
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : "Failed to update profile");
+      setProfileError(err instanceof Error ? err.message : "Couldn’t update your profile. Please try again.");
     } finally {
       setProfileSaving(false);
     }
@@ -699,8 +730,7 @@ export const SettingsPage: React.FC = () => {
         <p className="form-banner error">{error}</p>
         {isLikelyBackend ? (
           <p className="settings-error-note">
-            If you&apos;re on production, the backend may need to be redeployed so that <code>/api/team</code> is available.
-            Check that your API URL is correct and that the latest server is deployed.
+            We couldn&apos;t load your settings. Please refresh, or contact support if this keeps happening.
           </p>
         ) : null}
       </div>
@@ -744,7 +774,11 @@ export const SettingsPage: React.FC = () => {
 
     return (
       <>
-        <FormField label="Role" required>
+        <FormField
+          label="Role"
+          required
+          help="Member: can add and change stock. Viewer: can look but not change anything."
+        >
           {({ id, "aria-describedby": describedBy }) => (
             <select
               id={id}
@@ -764,6 +798,8 @@ export const SettingsPage: React.FC = () => {
         </FormField>
 
         <div className="settings-access-group">
+          <p className="field-label">Pages this person can open</p>
+          <p className="stock-form-note">Add pages to limit access. Leave the second list empty to allow every page.</p>
           <div className="settings-access-grid">
             <AccessSelectionColumn
               title="Available"
@@ -794,6 +830,8 @@ export const SettingsPage: React.FC = () => {
 
         {properties.length > 0 ? (
           <div className="settings-access-group">
+            <p className="field-label">Properties this person can see</p>
+            <p className="stock-form-note">Add properties to limit access. Leave the second list empty to allow all properties.</p>
             <div className="settings-access-grid">
               <AccessSelectionColumn
                 title="Available"
@@ -823,7 +861,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         ) : null}
 
-        <FormField label="Max inventory items (optional)">
+        <FormField label="Most items this person can add (optional)">
           {({ id, "aria-describedby": describedBy }) => (
             <input
               id={id}
@@ -877,7 +915,7 @@ export const SettingsPage: React.FC = () => {
       <Tabs
         items={[
           { key: "profile", label: "Profile" },
-          { key: "organization", label: "Organization & Team", count: members.length + invitations.length },
+          { key: "organization", label: "Company & Team", count: members.length + invitations.length },
           { key: "billing", label: "Billing & Plan" },
           { key: "client-facing", label: "Client-Facing" },
           { key: "support", label: "Support" },
@@ -1018,7 +1056,7 @@ export const SettingsPage: React.FC = () => {
               <>
                 <Card>
                   <SectionHeader
-                    title="Organization & Team"
+                    title="Company & Team"
                     compact
                     actions={
                       switchingTeam ? <span className="settings-inline-status">Opening team...</span> : undefined
@@ -1026,9 +1064,9 @@ export const SettingsPage: React.FC = () => {
                   />
                   <div className="settings-summary-card">
                     <div>
-                      <p className="settings-summary-label">Organization</p>
+                      <p className="settings-summary-label">Company</p>
                       <p className="settings-summary-title">
-                        {teamData?.organization?.name ?? team.organizationName ?? "Organization"}
+                        {teamData?.organization?.name ?? team.organizationName ?? "Company"}
                       </p>
                     </div>
                     <div className="settings-summary-badges">
@@ -1078,6 +1116,7 @@ export const SettingsPage: React.FC = () => {
                   <Card>
                     <SectionHeader
                       title="Create team"
+                      description="A second team keeps its own properties, stock and people, separate from your other teams under the same company."
                       compact
                     />
                     {createTeamError ? <p className="form-banner error">{createTeamError}</p> : null}
@@ -1113,7 +1152,7 @@ export const SettingsPage: React.FC = () => {
                             window.dispatchEvent(new Event("active-team-changed"));
                           } catch (err) {
                             setCreateTeamError(
-                              err instanceof Error ? err.message : "Failed to create team"
+                              err instanceof Error ? err.message : "Couldn’t create the team. Please try again."
                             );
                           } finally {
                             setCreatingTeam(false);
@@ -1189,7 +1228,8 @@ export const SettingsPage: React.FC = () => {
                     <div>
                       <div className="settings-inline-form">
                         <FormField
-                          label="Billing timezone"
+                          label="Billing time zone"
+                          help="Decides when each billing period starts and ends."
                           className="settings-inline-field"
                         >
                           {({ id, "aria-describedby": describedBy }) =>
@@ -1211,7 +1251,10 @@ export const SettingsPage: React.FC = () => {
                                 id={id}
                                 aria-describedby={describedBy}
                                 type="text"
-                                value={team.billingTimezone || "America/Toronto"}
+                                value={
+                                  BILLING_TIMEZONES.find((tz) => tz.value === (team.billingTimezone || "America/Toronto"))
+                                    ?.label ?? team.billingTimezone ?? "America/Toronto"
+                                }
                                 disabled
                                 readOnly
                               />
@@ -1229,7 +1272,69 @@ export const SettingsPage: React.FC = () => {
                               void handleSaveBillingTimezone();
                             }}
                           >
-                            {savingTimezone ? "Saving..." : "Save timezone"}
+                            {savingTimezone ? "Saving..." : "Save time zone"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="settings-inline-form">
+                        <FormField
+                          label="Measurements"
+                          className="settings-inline-field"
+                          help="Which units you're offered when setting up items. Nothing is converted, and items you already have keep the unit they were set up in."
+                        >
+                          {({ id, "aria-describedby": describedBy }) => (
+                            <select
+                              id={id}
+                              aria-describedby={describedBy}
+                              value={unitSystemEdit}
+                              disabled={!isTeamOwner}
+                              onChange={(e) => setUnitSystemEdit(normalizeUnitSystem(e.target.value))}
+                            >
+                              {UNIT_SYSTEM_OPTIONS.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </FormField>
+                        <FormField
+                          label="Currency"
+                          className="settings-inline-field"
+                          help="How amounts are labelled in the app and on invoices. Prices aren't converted, and existing invoices keep their currency."
+                        >
+                          {({ id, "aria-describedby": describedBy }) => (
+                            <select
+                              id={id}
+                              aria-describedby={describedBy}
+                              value={currencyEdit}
+                              disabled={!isTeamOwner}
+                              onChange={(e) => setCurrencyEdit(normalizeCurrency(e.target.value))}
+                            >
+                              {CURRENCY_OPTIONS.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </FormField>
+                        {isTeamOwner ? (
+                          <Button
+                            type="button"
+                            disabled={
+                              savingRegional ||
+                              (unitSystemEdit === normalizeUnitSystem(team.unitSystem) &&
+                                currencyEdit === normalizeCurrency(team.currency))
+                            }
+                            onClick={() => {
+                              void handleSaveRegional();
+                            }}
+                          >
+                            {savingRegional ? "Saving..." : "Save"}
                           </Button>
                         ) : null}
                       </div>
@@ -1348,15 +1453,21 @@ export const SettingsPage: React.FC = () => {
               />
               <div className="settings-summary-card settings-summary-card-split">
                 <div>
-                  <p className="settings-summary-label">Organization</p>
+                  <p className="settings-summary-label">Company</p>
                   <p className="settings-summary-title">
-                    {teamData?.organization?.name ?? team.organizationName ?? "Organization"}
+                    {teamData?.organization?.name ?? team.organizationName ?? "Company"}
                   </p>
                 </div>
                 <div className="settings-summary-badges">
                   <Badge tone="info" className="settings-capitalize">{team.effectivePlan}</Badge>
-                  {team.isOnTrial && team.trialStatus ? (
-                    <Badge tone="warning">Trial ({team.trialStatus})</Badge>
+                  {team.isOnTrial && team.trialStatus?.isOnTrial ? (
+                    <Badge tone="warning">
+                      {team.trialStatus.daysRemaining > 0
+                        ? `Free trial: ${team.trialStatus.daysRemaining} ${team.trialStatus.daysRemaining === 1 ? "day" : "days"} left`
+                        : "Free trial ends today"}
+                    </Badge>
+                  ) : team.isOnTrial ? (
+                    <Badge tone="warning">Free trial</Badge>
                   ) : null}
                 </div>
               </div>
@@ -1391,7 +1502,7 @@ export const SettingsPage: React.FC = () => {
                   {team.effectiveMaxUsers != null ? (
                     <div className="stats-list">
                       <div className="stat-item">
-                        <span>Active team size</span>
+                        <span>People on your plan</span>
                         <strong>
                           {members.length} of {team.effectiveMaxUsers} users
                         </strong>
@@ -1402,7 +1513,7 @@ export const SettingsPage: React.FC = () => {
                   {(team.effectivePlan === "starter" || team.effectivePlan === "pro") && team.effectiveMaxUsers != null ? (
                     <div className="settings-inline-form settings-inline-form-compact">
                       <FormField
-                        label="Extra user slots"
+                        label="Extra people"
                         className="settings-inline-field"
                       >
                         {({ id, "aria-describedby": describedBy }) => (
@@ -1420,7 +1531,7 @@ export const SettingsPage: React.FC = () => {
                                 await loadTeam();
                               } catch (err) {
                                 setExtraUserSlotsError(
-                                  err instanceof Error ? err.message : "Failed to update slots"
+                                  err instanceof Error ? err.message : "Couldn’t update the extra people. Please try again."
                                 );
                               } finally {
                                 setExtraUserSlotsLoading(false);
@@ -1453,14 +1564,14 @@ export const SettingsPage: React.FC = () => {
                       {teamData?.organization?.owners.map((owner) => (
                         <li key={owner.id} className="settings-owner-row">
                           <div>
-                            <p className="settings-member-name">{owner.name || "Admin"}</p>
+                            <p className="settings-member-name">{owner.name || "Owner"}</p>
                             {owner.email ? (
                               <a href={`mailto:${owner.email}`} className="settings-inline-link">
                                 {owner.email}
                               </a>
                             ) : null}
                           </div>
-                          <Badge tone="info">Admin</Badge>
+                          <Badge tone="info">Owner</Badge>
                         </li>
                       ))}
                     </ul>
@@ -1493,7 +1604,7 @@ export const SettingsPage: React.FC = () => {
             {team ? (
               <Card>
                 <SectionHeader
-                  title="Invoice style"
+                  title="Invoice look"
                   compact
                   actions={
                     isOrgOwner ? (
@@ -1507,11 +1618,11 @@ export const SettingsPage: React.FC = () => {
                 <div className="settings-list-stack">
                   <div className="stats-list">
                     <div className="stat-item">
-                      <span>Organization name</span>
+                      <span>Company name</span>
                       <strong>{teamData?.organization?.name ?? team.organizationName ?? "—"}</strong>
                     </div>
                     <div className="stat-item">
-                      <span>Company / brand name</span>
+                      <span>Name shown on invoices</span>
                       <strong>{invoiceStyle?.companyName ?? team.name ?? "—"}</strong>
                     </div>
                     <div className="stat-item">
@@ -1624,11 +1735,11 @@ export const SettingsPage: React.FC = () => {
       <Modal
         open={showOrgEditModal}
         onClose={() => setShowOrgEditModal(false)}
-        title="Edit organization"
+        title="Edit company"
         maxWidth="480px"
       >
         <div className="stacked-form">
-          <FormField label="Organization name">
+          <FormField label="Company name">
             {({ id, "aria-describedby": describedBy }) => (
               <input
                 id={id}
@@ -1636,7 +1747,7 @@ export const SettingsPage: React.FC = () => {
                 type="text"
                 value={orgNameEdit}
                 onChange={(e) => setOrgNameEdit(e.target.value)}
-                placeholder="Organization name"
+                placeholder="Company name"
               />
             )}
           </FormField>
@@ -1644,7 +1755,7 @@ export const SettingsPage: React.FC = () => {
           <div className="settings-divider" />
           <p className="settings-subsection-title">Invoice branding</p>
 
-          <FormField label="Company / brand name">
+          <FormField label="Name shown on invoices">
             {({ id, "aria-describedby": describedBy }) => (
               <input
                 id={id}
@@ -1700,7 +1811,7 @@ export const SettingsPage: React.FC = () => {
               />
             )}
           </FormField>
-          <FormField label="Logo URL">
+          <FormField label="Link to your logo image">
             {({ id, "aria-describedby": describedBy }) => (
               <input
                 id={id}

@@ -21,6 +21,10 @@ export interface AuthUser {
   maxInventoryItems?: number | null;
   allowedPages?: string[] | null;
   allowedPropertyIds?: string[] | null;
+  /** Which measurement units the team is offered when setting up items. */
+  unitSystem?: "metric" | "us" | "both";
+  /** Currency the team's amounts are labelled in. */
+  currency?: "USD" | "CAD";
   memberships?: Array<{
     teamId: string;
     teamName: string | null;

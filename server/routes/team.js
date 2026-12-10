@@ -11,6 +11,7 @@ import {
   skuOps,
 } from "../db.js";
 import { sendInvitationEmail } from "../email.js";
+import { CURRENCIES, UNIT_SYSTEMS, normalizeCurrency, normalizeUnitSystem } from "../regionalSettings.js";
 import {
   startProTrial,
   startStarterTrial,
@@ -45,7 +46,7 @@ app.get("/api/team/limits", authenticateToken, async (req, res) => {
   try {
     const ctx = await ensureMembershipContext(req.user.id);
     if (!ctx?.team || !ctx.organization) {
-      return res.status(404).json({ message: "Team not found for user" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const teamId = ctx.team.id;
     const org = ctx.organization;
@@ -112,7 +113,7 @@ app.get("/api/team/limits", authenticateToken, async (req, res) => {
     });
   } catch (error) {
     console.error("Error fetching team limits:", error);
-    res.status(500).json({ message: "Error fetching team limits" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -120,7 +121,7 @@ app.get("/api/team/name", authenticateToken, async (req, res) => {
   try {
     const ctx = await ensureMembershipContext(req.user.id);
     if (!ctx?.user) {
-      return res.status(404).json({ message: "Team not found for user" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const name =
       ctx.team?.name?.trim() ||
@@ -128,7 +129,7 @@ app.get("/api/team/name", authenticateToken, async (req, res) => {
     res.json({ name });
   } catch (error) {
     console.error("Error fetching team name:", error);
-    res.status(500).json({ message: "Error fetching team name" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -137,7 +138,7 @@ app.get("/api/team", authenticateToken, async (req, res) => {
     const ctx = await ensureMembershipContext(req.user.id);
     const user = ctx?.user;
     if (!user?.teamId || !ctx.team || !ctx.organization) {
-      return res.status(404).json({ message: "Team not found for user" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     if (!userHasPageAccess(user, "settings")) {
       return res.status(403).json({ message: "You do not have access to Settings." });
@@ -254,6 +255,8 @@ app.get("/api/team", authenticateToken, async (req, res) => {
         invoiceLogoUrl: org.invoiceLogoUrl ?? null,
         invoiceStyle,
         billingTimezone: team.billingTimezone || "America/Toronto",
+        unitSystem: normalizeUnitSystem(team.unitSystem),
+        currency: normalizeCurrency(team.currency),
       },
       organization: {
         id: org.id,
@@ -266,7 +269,7 @@ app.get("/api/team", authenticateToken, async (req, res) => {
     });
   } catch (error) {
     console.error("Error fetching team:", error);
-    res.status(500).json({ message: "Error fetching team information" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -276,7 +279,7 @@ app.patch("/api/team", authenticateToken, async (req, res) => {
     const ctx = await ensureMembershipContext(req.user.id);
     const currentUser = ctx?.user;
     if (!currentUser?.teamId || !ctx.team || !ctx.organization) {
-      return res.status(400).json({ message: "You are not associated with a team" });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "settings")) {
       return res.status(403).json({ message: "You do not have access to Settings." });
@@ -294,14 +297,14 @@ app.patch("/api/team", authenticateToken, async (req, res) => {
 
     if (typeof req.body.organizationName === "string" && req.body.organizationName.trim()) {
       if (!currentUser.isOrgOwner) {
-        return res.status(403).json({ message: "Only the organization owner can rename the organization" });
+        return res.status(403).json({ message: "Only the account owner can rename the company" });
       }
       orgUpdates.name = req.body.organizationName.trim();
     }
 
     if (req.body.invoiceLogoUrl !== undefined || req.body.invoiceStyle !== undefined) {
       if (!currentUser.isOrgOwner) {
-        return res.status(403).json({ message: "Only the organization owner can update invoice branding" });
+        return res.status(403).json({ message: "Only the account owner can update invoice branding" });
       }
       if (req.body.invoiceLogoUrl !== undefined) {
         orgUpdates.invoiceLogoUrl =
@@ -326,8 +329,29 @@ app.patch("/api/team", authenticateToken, async (req, res) => {
       teamUpdates.billingTimezone = req.body.billingTimezone.trim();
     }
 
+    if (req.body.unitSystem !== undefined) {
+      if (currentUser.teamRole !== "owner") {
+        return res.status(403).json({ message: "Only team owners can change measurements." });
+      }
+      if (!UNIT_SYSTEMS.includes(req.body.unitSystem)) {
+        return res.status(400).json({ message: "Choose metric, US or both." });
+      }
+      teamUpdates.unitSystem = req.body.unitSystem;
+    }
+
+    if (req.body.currency !== undefined) {
+      if (currentUser.teamRole !== "owner") {
+        return res.status(403).json({ message: "Only team owners can change the currency." });
+      }
+      const code = typeof req.body.currency === "string" ? req.body.currency.trim().toUpperCase() : "";
+      if (!CURRENCIES.includes(code)) {
+        return res.status(400).json({ message: "Choose US dollars or Canadian dollars." });
+      }
+      teamUpdates.currency = code;
+    }
+
     if (Object.keys(teamUpdates).length === 0 && Object.keys(orgUpdates).length === 0) {
-      return res.status(400).json({ message: "No valid updates provided" });
+      return res.status(400).json({ message: "There are no changes to save." });
     }
 
     if (Object.keys(teamUpdates).length > 0) {
@@ -353,6 +377,8 @@ app.patch("/api/team", authenticateToken, async (req, res) => {
         id: updatedTeam.id,
         name: updatedTeam.name,
         billingTimezone: updatedTeam.billingTimezone || "America/Toronto",
+        unitSystem: normalizeUnitSystem(updatedTeam.unitSystem),
+        currency: normalizeCurrency(updatedTeam.currency),
         organizationId: updatedOrg.id,
         organizationName: updatedOrg.name,
         invoiceLogoUrl: updatedOrg.invoiceLogoUrl ?? null,
@@ -365,7 +391,7 @@ app.patch("/api/team", authenticateToken, async (req, res) => {
     });
   } catch (error) {
     console.error("Error updating team:", error);
-    res.status(500).json({ message: "Error updating team" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -383,13 +409,13 @@ app.post("/api/team/invitations", authenticateToken, async (req, res) => {
       return res.status(400).json({ message: "Email is required" });
     }
     if (!VALID_TEAM_ROLES.has(teamRole)) {
-      return res.status(400).json({ message: "teamRole must be owner, member, or viewer." });
+      return res.status(400).json({ message: "Choose a role: owner, member or viewer." });
     }
 
     const ctx = await ensureMembershipContext(req.user.id);
     const currentUser = ctx?.user;
     if (!currentUser?.teamId || !ctx.team || !ctx.organization) {
-      return res.status(400).json({ message: "You are not associated with a team" });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!userHasPageAccess(currentUser, "settings")) {
       return res.status(403).json({ message: "You do not have access to Settings." });
@@ -458,7 +484,7 @@ app.post("/api/team/invitations", authenticateToken, async (req, res) => {
     });
   } catch (error) {
     console.error("Error creating invitation:", error);
-    res.status(500).json({ message: "Error creating invitation" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -466,7 +492,7 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
   try {
     const { token } = req.body || {};
     if (!token) {
-      return res.status(400).json({ message: "Invitation token is required" });
+      return res.status(400).json({ message: "This invitation link looks incomplete. Please open the full link from your email." });
     }
 
     const invitation = await invitationOps.findByToken(token);
@@ -485,7 +511,7 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
 
     const rawUser = await userOps.findById(req.user.id);
     if (!rawUser) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     if (rawUser.email.toLowerCase() !== invitation.email.toLowerCase()) {
       return res.status(403).json({
@@ -496,11 +522,11 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
 
     const team = await teamOps.findById(invitation.teamId);
     if (!team) {
-      return res.status(404).json({ message: "Team not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const org = await organizationOps.findById(team.organizationId);
     if (!org) {
-      return res.status(404).json({ message: "Organization not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const existingMembership = await membershipOps.findByUserAndTeam(rawUser.id, invitation.teamId);
     if (!existingMembership) {
@@ -512,7 +538,7 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
           return res.status(403).json(
             toPlanLimitResponse(
               userCheck,
-              "This team has reached its user limit. Ask the owner to upgrade or free a seat."
+              "Your plan's user limit has been reached. Ask the account owner to upgrade or free up a spot."
             )
           );
         }
@@ -554,7 +580,7 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
     });
   } catch (error) {
     console.error("Error accepting invitation:", error);
-    res.status(500).json({ message: "Error accepting invitation" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -562,7 +588,7 @@ app.patch("/api/team/members/:userId", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "You are not associated with a team" });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can edit members" });
@@ -579,7 +605,7 @@ app.patch("/api/team/members/:userId", authenticateToken, async (req, res) => {
     const updates = {};
     if (teamRole !== undefined) {
       if (!VALID_TEAM_ROLES.has(teamRole) || teamRole === "owner") {
-        return res.status(400).json({ message: "teamRole must be member or viewer." });
+        return res.status(400).json({ message: "Choose a role: member or viewer." });
       }
       updates.teamRole = teamRole;
     }
@@ -601,7 +627,7 @@ app.patch("/api/team/members/:userId", authenticateToken, async (req, res) => {
     });
   } catch (error) {
     console.error("Error updating member:", error);
-    res.status(500).json({ message: "Error updating member" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -609,7 +635,7 @@ app.delete("/api/team/members/:userId", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "You are not associated with a team" });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can remove members" });
@@ -633,7 +659,7 @@ app.delete("/api/team/members/:userId", authenticateToken, async (req, res) => {
     res.json({ message: "Member removed from team" });
   } catch (error) {
     console.error("Error removing member:", error);
-    res.status(500).json({ message: "Error removing member" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -641,7 +667,7 @@ app.patch("/api/team/invitations/:invitationId", authenticateToken, async (req, 
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "You are not associated with a team" });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can edit invitations" });
@@ -657,7 +683,7 @@ app.patch("/api/team/invitations/:invitationId", authenticateToken, async (req, 
     const updates = {};
     if (teamRole !== undefined) {
       if (!VALID_TEAM_ROLES.has(teamRole)) {
-        return res.status(400).json({ message: "teamRole must be owner, member, or viewer." });
+        return res.status(400).json({ message: "Choose a role: owner, member or viewer." });
       }
       updates.teamRole = teamRole;
     }
@@ -676,7 +702,7 @@ app.patch("/api/team/invitations/:invitationId", authenticateToken, async (req, 
     });
   } catch (error) {
     console.error("Error updating invitation:", error);
-    res.status(500).json({ message: "Error updating invitation" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -684,7 +710,7 @@ app.delete("/api/team/invitations/:invitationId", authenticateToken, async (req,
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser || !currentUser.teamId) {
-      return res.status(400).json({ message: "You are not associated with a team" });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (currentUser.teamRole !== "owner") {
       return res.status(403).json({ message: "Only team owners can revoke invitations" });
@@ -697,7 +723,7 @@ app.delete("/api/team/invitations/:invitationId", authenticateToken, async (req,
     res.json({ message: "Invitation revoked" });
   } catch (error) {
     console.error("Error deleting invitation:", error);
-    res.status(500).json({ message: "Error deleting invitation" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -706,21 +732,21 @@ app.post("/api/team/start-trial", authenticateToken, async (req, res) => {
   try {
     const user = await loadCurrentUser(req);
     if (!user?.organizationId) {
-      return res.status(404).json({ message: "Organization not found for user" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     if (!user.isOrgOwner) {
-      return res.status(403).json({ message: "Only the organization owner can start trials" });
+      return res.status(403).json({ message: "Only the account owner can start trials" });
     }
 
     const org = await organizationOps.findById(user.organizationId);
     if (!org) {
-      return res.status(404).json({ message: "Organization not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     if (org.isOnTrial) {
-      return res.status(400).json({ message: "Organization is already on a trial" });
+      return res.status(400).json({ message: "Your account is already on a free trial." });
     }
     if (org.plan !== "free") {
-      return res.status(400).json({ message: "Trials are only available for free plan organizations" });
+      return res.status(400).json({ message: "Free trials are only available on the Free plan." });
     }
 
     const plan = req.body?.plan === "starter" ? "starter" : "pro";
@@ -739,7 +765,7 @@ app.post("/api/team/start-trial", authenticateToken, async (req, res) => {
     });
   } catch (error) {
     console.error("Error starting trial:", error);
-    res.status(500).json({ message: "Error starting trial" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 }

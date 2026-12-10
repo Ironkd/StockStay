@@ -156,7 +156,7 @@ app.post("/api/auth/login", loginRateLimiter, loginValidation, async (req, res) 
 
     if (!JWT_SECRET || typeof JWT_SECRET !== "string") {
       console.error("Login: JWT_SECRET is not set or invalid");
-      return res.status(500).json({ message: "Server configuration error. Please try again later." });
+      return res.status(500).json({ message: "Something went wrong on our side. Please try again later." });
     }
 
     let token;
@@ -168,7 +168,7 @@ app.post("/api/auth/login", loginRateLimiter, loginValidation, async (req, res) 
       );
     } catch (jwtErr) {
       console.error("Login: jwt.sign failed:", jwtErr.message);
-      return res.status(500).json({ message: "Server configuration error. Please try again later." });
+      return res.status(500).json({ message: "Something went wrong on our side. Please try again later." });
     }
 
     const ctx = await ensureMembershipContext(user.id);
@@ -193,10 +193,10 @@ app.post("/api/auth/login", loginRateLimiter, loginValidation, async (req, res) 
     console.error("Login error stack:", error.stack);
     if (error.code === "ECONNREFUSED" || error.code === "ENOTFOUND") {
       return res.status(503).json({
-        message: "Database connection failed. Please check your Supabase connection.",
+        message: "We couldn't reach the database. Please try again in a moment.",
       });
     }
-    res.status(500).json({ message: "Internal server error" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -394,12 +394,12 @@ app.post("/api/auth/signup", signupRateLimiter, signupValidation, async (req, re
     }
     if (code === "P2003" || msg.includes("Foreign key") || msg.includes("foreign key")) {
       return res.status(500).json({
-        message: "Database setup error. Ensure all migrations have been run (e.g. npx prisma migrate deploy in the server folder).",
+        message: "Something went wrong creating your account. Please try again, or contact support.",
       });
     }
     if (msg.includes("column") && (msg.includes("does not exist") || msg.includes("undefined"))) {
       return res.status(500).json({
-        message: "Database schema is out of date. Run migrations in the server folder: npx prisma migrate deploy",
+        message: "Something went wrong creating your account. Please try again, or contact support.",
       });
     }
 
@@ -415,7 +415,7 @@ app.get("/api/auth/verify-email", verifyEmailRateLimiter, async (req, res) => {
   try {
     const token = req.query.token;
     if (!token || typeof token !== "string") {
-      return res.status(400).json({ message: "Verification token is required." });
+      return res.status(400).json({ message: "This verification link looks incomplete. Please open the full link from your email." });
     }
 
     const user = await userOps.findByEmailVerificationToken(token);
@@ -434,7 +434,7 @@ app.get("/api/auth/verify-email", verifyEmailRateLimiter, async (req, res) => {
     res.json({ message: "Email verified successfully. You can now sign in." });
   } catch (error) {
     console.error("Verify email error:", error);
-    res.status(500).json({ message: "Internal server error" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -536,12 +536,12 @@ app.get("/api/auth/me", authenticateToken, async (req, res) => {
   try {
     const ctx = await ensureMembershipContext(req.user.id);
     if (!ctx) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     res.json(buildAuthUserPayload(ctx));
   } catch (error) {
     console.error("Error fetching user:", error);
-    res.status(500).json({ message: "Internal server error" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -549,7 +549,7 @@ app.patch("/api/auth/profile", authenticateToken, async (req, res) => {
   try {
     const user = await loadCurrentUser(req);
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     const { email, phone, firstName, lastName, streetAddress, city, province, postalCode } = req.body || {};
     const updates = {};
@@ -586,7 +586,7 @@ app.patch("/api/auth/profile", authenticateToken, async (req, res) => {
     res.json(buildAuthUserPayload(ctx));
   } catch (error) {
     console.error("Error updating profile:", error);
-    res.status(500).json({ message: "Error updating profile" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -594,7 +594,7 @@ app.post("/api/me/active-team", authenticateToken, async (req, res) => {
   try {
     const teamId = typeof req.body?.teamId === "string" ? req.body.teamId.trim() : "";
     if (!teamId) {
-      return res.status(400).json({ message: "teamId is required" });
+      return res.status(400).json({ message: "Something is missing. Please try again." });
     }
     const membership = await membershipOps.findByUserAndTeam(req.user.id, teamId);
     if (!membership) {
@@ -605,7 +605,7 @@ app.post("/api/me/active-team", authenticateToken, async (req, res) => {
     res.json(buildAuthUserPayload(ctx));
   } catch (error) {
     console.error("Error switching active team:", error);
-    res.status(500).json({ message: "Error switching team" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 
@@ -614,10 +614,10 @@ app.post("/api/organizations/:orgId/teams", authenticateToken, async (req, res) 
     const orgId = req.params.orgId;
     const org = await organizationOps.findById(orgId);
     if (!org) {
-      return res.status(404).json({ message: "Organization not found" });
+      return res.status(404).json({ message: "We couldn't find your account." });
     }
     if (org.ownerId !== req.user.id) {
-      return res.status(403).json({ message: "Only the organization owner can create teams" });
+      return res.status(403).json({ message: "Only the account owner can create teams" });
     }
     const name =
       typeof req.body?.name === "string" && req.body.name.trim()
@@ -637,7 +637,7 @@ app.post("/api/organizations/:orgId/teams", authenticateToken, async (req, res) 
     });
   } catch (error) {
     console.error("Error creating team:", error);
-    res.status(500).json({ message: "Error creating team" });
+    res.status(500).json({ message: "Something went wrong. Please try again." });
   }
 });
 }

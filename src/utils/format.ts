@@ -1,12 +1,28 @@
 /** Shared display formatters for money, dates, and quantities. */
 
-export function formatCurrency(amount: number | string | null | undefined, currency = "USD"): string {
+/**
+ * The currency the signed-in team works in ("USD" or "CAD"). Set by AuthProvider so that every
+ * `formatCurrency` call follows the team's setting without each caller passing it in.
+ */
+let displayCurrency = "USD";
+
+export function setDisplayCurrency(currency: string | null | undefined): void {
+  displayCurrency = currency && /^[A-Z]{3}$/.test(currency) ? currency : "USD";
+}
+
+export function getDisplayCurrency(): string {
+  return displayCurrency;
+}
+
+export function formatCurrency(amount: number | string | null | undefined, currency = displayCurrency): string {
   const n = Number(amount);
   if (!Number.isFinite(n)) return "$0.00";
   try {
     return new Intl.NumberFormat(undefined, {
       style: "currency",
       currency,
+      // "$" for both USD and CAD: a team only ever sees its own currency, and "US$" confused Canadian users.
+      currencyDisplay: "narrowSymbol",
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(n);
@@ -62,7 +78,7 @@ export function toInputString(value: number | string | null | undefined, maxFrac
  * Price per unit (e.g. per ml). Normal prices show 2 dp; rates under $1 show up to 4 dp,
  * so $0.004/ml isn't rounded to "$0.00".
  */
-export function formatUnitRate(rate: number | string | null | undefined, currency = "USD"): string {
+export function formatUnitRate(rate: number | string | null | undefined, currency = displayCurrency): string {
   const n = Number(rate);
   if (!Number.isFinite(n)) return "$0.00";
   if (n !== 0 && Math.abs(n) < 1) {
@@ -70,6 +86,7 @@ export function formatUnitRate(rate: number | string | null | undefined, currenc
       return new Intl.NumberFormat(undefined, {
         style: "currency",
         currency,
+        currencyDisplay: "narrowSymbol",
         minimumFractionDigits: 2,
         maximumFractionDigits: 4,
       }).format(n);

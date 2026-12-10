@@ -4,6 +4,8 @@ type FormFieldProps = {
   label: string;
   error?: string;
   required?: boolean;
+  /** One short plain-language line under the control, e.g. what a percentage is applied to. */
+  help?: string;
   children: (inputProps: { id: string; "aria-describedby"?: string }) => React.ReactNode;
   className?: string;
 };
@@ -16,11 +18,12 @@ export const FormField: React.FC<FormFieldProps> = ({
   label,
   error,
   required,
+  help,
   children,
   className,
 }) => {
   const id = useId();
-  const describedBy = error ? `${id}-error` : undefined;
+  const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   const classes = ["field"];
   if (className) classes.push(className);
   return (
@@ -30,6 +33,11 @@ export const FormField: React.FC<FormFieldProps> = ({
         {required ? " *" : ""}
       </label>
       {children({ id, "aria-describedby": describedBy })}
+      {help ? (
+        <span className="field-help" id={`${id}-help`}>
+          {help}
+        </span>
+      ) : null}
       {error ? (
         <span className="field-error" id={`${id}-error`}>
           {error}

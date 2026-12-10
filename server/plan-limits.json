@@ -19,9 +19,9 @@
       "marketingFeatures": [
         "1 property",
         "1 user (just you)",
-        "1 stock location",
-        "Up to 10 items",
-        "Up to 15 pack types (brand and size combinations)",
+        "1 storage location",
+        "Up to 10 item types",
+        "Up to 15 brands & sizes",
         "No credit card required"
       ]
     },
@@ -53,10 +53,10 @@
         "3 properties",
         "3 users included",
         "Up to 2 extra users",
-        "3 stock locations",
-        "Up to 50 items",
-        "Up to 100 pack types",
-        "Low stock alerts & CSV export",
+        "3 storage locations",
+        "Up to 50 item types",
+        "Up to 100 brands & sizes",
+        "Low-stock alerts & spreadsheet downloads",
         "Everything in Free"
       ]
     },
@@ -90,8 +90,8 @@
         "10 properties",
         "5 users included",
         "Up to 3 extra users",
-        "10 stock locations",
-        "Unlimited items & pack types",
+        "10 storage locations",
+        "Unlimited item types, brands & sizes",
         "Shopping list & invoicing",
         "Per-property permissions",
         "Everything in Starter"

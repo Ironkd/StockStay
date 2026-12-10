@@ -199,7 +199,7 @@ export const PropertyDetailPage: React.FC = () => {
   const handleLinkLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!linkLocationId || !id || isArchived) {
-      setLinkError("Select a stock location.");
+      setLinkError("Choose a location to connect.");
       return;
     }
     setLinkBusy(true);
@@ -210,7 +210,7 @@ export const PropertyDetailPage: React.FC = () => {
       setLinkLocationId("");
       await refreshAll();
     } catch (err) {
-      setLinkError(err instanceof Error ? err.message : "Failed to link location");
+      setLinkError(err instanceof Error ? err.message : "Couldn’t connect that location. Please try again.");
     } finally {
       setLinkBusy(false);
     }
@@ -221,11 +221,11 @@ export const PropertyDetailPage: React.FC = () => {
     setUnlinkBusy(true);
     try {
       await stockLocationsApi.unlinkProperty(unlinkTarget.id, id);
-      toast.success(`Unlinked ${unlinkTarget.name}`);
+      toast.success(`Disconnected ${unlinkTarget.name}`);
       setUnlinkTarget(null);
       await refreshAll();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn’t unlink that location");
+      toast.error(err instanceof Error ? err.message : "Couldn’t disconnect that location. Please try again.");
     } finally {
       setUnlinkBusy(false);
     }
@@ -257,7 +257,7 @@ export const PropertyDetailPage: React.FC = () => {
       <ConfirmDialog
         open={showArchiveConfirm}
         title="Archive property"
-        message={`Archive "${property.name}"? It will remain viewable with its audit and billing history, but cannot be changed or used for stock operations.`}
+        message={`Archive "${property.name}"? You’ll still be able to see its history and billing, but you won’t be able to change it or send it stock.`}
         confirmLabel="Archive"
         danger
         busy={archiveBusy}
@@ -268,13 +268,13 @@ export const PropertyDetailPage: React.FC = () => {
       />
       <ConfirmDialog
         open={Boolean(unlinkTarget)}
-        title="Unlink stock location"
+        title="Disconnect location"
         message={
           unlinkTarget
-            ? `Unlink ${unlinkTarget.name} from ${property.name}? You won't be able to send stock to this property from there until you link it again.`
+            ? `Disconnect ${unlinkTarget.name} from ${property.name}? You won't be able to send stock to this property from there until you connect it again.`
             : ""
         }
-        confirmLabel="Unlink"
+        confirmLabel="Disconnect"
         danger
         busy={unlinkBusy}
         onConfirm={() => void handleUnlink()}
@@ -298,7 +298,7 @@ export const PropertyDetailPage: React.FC = () => {
             <br />
             Client: {propertyClient?.name || <Badge tone="warning">No billing client</Badge>}
             {hasMarkup && (
-              <span className="property-meta-muted"> · Markup override {formatPercent(property.markupPercentage)}</span>
+              <span className="property-meta-muted"> · Markup for this property {formatPercent(property.markupPercentage)}</span>
             )}
           </>
         }
@@ -307,14 +307,14 @@ export const PropertyDetailPage: React.FC = () => {
             {isArchived ? <Badge>Archived</Badge> : null}
             {canManageProperty ? (
               <Button type="button" onClick={() => setShowReplenishModal(true)}>
-                Replenish
+                Send stock
               </Button>
             ) : null}
             <ActionMenu
               ariaLabel={`Manage ${property.name}`}
               items={[
                 {
-                  label: "View on billing",
+                  label: "View on Billing",
                   onSelect: () => navigate(`/billing?propertyId=${property.id}`),
                 },
                 ...(canManageProperty
@@ -332,7 +332,7 @@ export const PropertyDetailPage: React.FC = () => {
 
       {isArchived ? (
         <div className="property-warning-banner">
-          This property is archived. Its billing and stock history remain available, but stock and property changes are disabled.
+          This property is archived. Its billing and stock history remain available, but you can’t make changes while it’s archived.
         </div>
       ) : !property.clientId ? (
         <div className="property-warning-banner">
@@ -357,7 +357,8 @@ export const PropertyDetailPage: React.FC = () => {
         <>
           <Card>
             <SectionHeader
-              title={`Unbilled lines (${propertyUnbilled.length})`}
+              title={`Not yet invoiced (${propertyUnbilled.length})`}
+              description="Charges are items sent here. Credits are items returned."
               compact
               actions={
                 <Link to={`/billing?propertyId=${property.id}`} className="property-inline-link">
@@ -369,7 +370,7 @@ export const PropertyDetailPage: React.FC = () => {
               <EmptyState
                 title="Nothing to bill yet"
                 body={canManageProperty ? "Stock you send to this property shows up here until it's invoiced." : undefined}
-                primaryLabel={canManageProperty ? "Replenish" : undefined}
+                primaryLabel={canManageProperty ? "Send stock" : undefined}
                 onPrimary={canManageProperty ? () => setShowReplenishModal(true) : undefined}
               />
             ) : (
@@ -384,7 +385,7 @@ export const PropertyDetailPage: React.FC = () => {
                       <tr>
                         <th>Type</th>
                         <th>Item</th>
-                        <th>Qty</th>
+                        <th>Quantity</th>
                         <th>Amount</th>
                         <th>Date</th>
                       </tr>
@@ -480,16 +481,16 @@ export const PropertyDetailPage: React.FC = () => {
                 <dd>{propertyClient?.name || <Badge tone="warning">No billing client</Badge>}</dd>
               </div>
               <div>
-                <dt>Markup override</dt>
-                <dd>{hasMarkup ? formatPercent(property.markupPercentage) : "Uses the client’s default"}</dd>
+                <dt>Markup for this property</dt>
+                <dd>{hasMarkup ? formatPercent(property.markupPercentage) : "Uses the client’s standard markup"}</dd>
               </div>
             </dl>
           </Card>
 
           <Card>
             <SectionHeader
-              title="Linked stock locations"
-              description="Stock is sent to this property from these locations."
+              title="Where this property’s supplies come from"
+              description="Stock is sent to this property from these storage locations."
               compact
               actions={
                 canManageProperty ? (
@@ -504,15 +505,15 @@ export const PropertyDetailPage: React.FC = () => {
                     }}
                     disabled={availableLocationsToLink.length === 0}
                   >
-                    Link a location
+                    Connect a location
                   </Button>
                 ) : null
               }
             />
             {linkedLocations.length === 0 ? (
               <EmptyState
-                title="No stock location linked"
-                body="Link a stock location so you can send stock to this property."
+                title="No locations connected"
+                body="Connect a storage location so you can send stock to this property."
               />
             ) : (
               <ul className="property-location-list">
@@ -525,9 +526,9 @@ export const PropertyDetailPage: React.FC = () => {
                         variant="ghost"
                         size="sm"
                         onClick={() => setUnlinkTarget(loc)}
-                        aria-label={`Unlink ${loc.name}`}
+                        aria-label={`Disconnect ${loc.name}`}
                       >
-                        Unlink
+                        Disconnect
                       </Button>
                     ) : null}
                   </li>
@@ -553,7 +554,7 @@ export const PropertyDetailPage: React.FC = () => {
                 description={
                   isArchived
                     ? "Restoring lets you send stock and change this property again."
-                    : "Archived properties stay viewable with their billing history, but can't be changed or used for stock."
+                    : "Archived properties keep their billing history, but you can't change them or send them stock."
                 }
                 compact
                 actions={
@@ -594,12 +595,12 @@ export const PropertyDetailPage: React.FC = () => {
         onClose={() => {
           if (!linkBusy) setShowLinkModal(false);
         }}
-        title="Link stock location"
+        title="Connect a location"
         maxWidth="420px"
         busy={linkBusy}
       >
         <form className="stacked-form" onSubmit={handleLinkLocation}>
-          <FormField label="Stock location" required error={linkError || undefined}>
+          <FormField label="Storage location" required error={linkError || undefined}>
             {(inputProps) => (
               <select
                 {...inputProps}
@@ -621,7 +622,7 @@ export const PropertyDetailPage: React.FC = () => {
               Cancel
             </Button>
             <Button type="submit" disabled={linkBusy}>
-              {linkBusy ? "Linking…" : "Link"}
+              {linkBusy ? "Connecting…" : "Connect"}
             </Button>
           </div>
         </form>

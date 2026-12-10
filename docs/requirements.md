@@ -1,6 +1,6 @@
 # Stock Stay — Requirements & Domain Specification
 
-**Version:** 1.11 (Properties UX: settings tab, bulk add, number-display policy; builds on 1.10 Stock UX overhaul)  
+**Version:** 1.12 (Measurements and currency settings, US units, plain-language vocabulary; builds on 1.11 Properties UX and 1.10 Stock UX overhaul)  
 **Status:** Ready for implementation planning  
 **Audience:** David (product owner), development agents, QA  
 **Last updated:** 2026-08-03
@@ -1008,6 +1008,9 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 | E5-9 | As a PM, I want inter-property transfers to pass through a stock location as a return then replenish, so that both legs are billed/refunded like any other transaction. | `[modify]` |
 | E5-10 | As a PM, I want replenishment blocked when stock location has insufficient packs, so that inventory never goes negative. | `[new]` |
 | E5-11 | As a PM, I want quantity boxes to say what they count (items, ml, litres) and what a pack holds, so that I never guess whether "1" is a bottle, a litre or a pack. | `[new]` |
+| E5-12 | As a team owner, I want to choose Metric, US or Both for measurements, so that US users set up liquids and weights in fl oz, gallons, oz and lb instead of struggling with metric. Nothing is converted; an item is counted in the unit it was set up in, and changing the setting never changes or hides an existing item's unit. | `[new]` |
+| E5-13 | As a team owner, I want to choose US or Canadian dollars, so that amounts read "$" in the app and carry the right currency on invoices (PDF, email). An invoice keeps the currency it was created with. | `[new]` |
+| E5-14 | As a PM, I want every label, button and message in everyday language (one consistent vocabulary, §9.2), so that nobody needs to learn jargon to use the app. | `[modify]` |
 
 ### E6: Client billing and export
 
@@ -1101,6 +1104,34 @@ People shouldn't see storage precision. Display and edit boxes follow one rule:
 | Invoices, PDF, email, CSV | Same rules (`trimQty`, `money2`, `unitRateStr` on the server) | qty `0.33`, unit price `0.004` |
 
 Storage stays 6 dp for quantities and 4 dp for money. "Return all" / "Move all" send the exact remainder, so rounding in the display never blocks returning the last fraction.
+
+---
+
+### 9.2 Plain-language vocabulary (1.12)
+
+One word for one idea, everywhere (screens, errors, invoices, emails, marketing). Sentence case. No tooltips: the wording carries the meaning, and the few fields that need more get a one-line help text under them.
+
+| Idea | We say | We don't say |
+|------|--------|--------------|
+| Sending stock to a property | **Send stock**; history reads **Sent to property** / **Returned from property** | Replenish, replenishment |
+| Where stock is kept | **Storage location** (then "location"); **Connect / Disconnect** a property | Stock location, linked location, link/unlink |
+| How many you have | **In stock**, **Stock levels** | On hand |
+| Low-stock threshold | **Low-stock alert** ("Tell me when I have fewer than"); **Usually buy** | Reorder point, reorder when below, par |
+| Not yet on an invoice | **Not yet invoiced**, **Waiting to be invoiced**; **Create draft invoices** | Unbilled, generate drafts |
+| Quantity columns | **Quantity**, **Change** | Qty, delta |
+| Stock coming in | **Stock received** | Receipt |
+| Brand and size limits | **brands & sizes**, **items** | pack types, SKU |
+| The company account | **Company** (and **Team** for the people) | Organization |
+| Added to cost when billing | **Markup** (kept: property managers use it), with a help line | override, bill-back |
+
+Invoice lines read **"Supplies delivered: <item>"** and **"Credit for returned supplies: <item>"**. Invoices already created keep the text they were created with.
+
+### 9.3 Measurements and currency (1.12)
+
+Both are team settings (Settings → Company & Team), changeable by the team owner. They only label things and decide which units are offered; **nothing is ever converted**.
+
+- **Measurements:** Metric (ml, l, g, kg), US (fl oz, gal, oz, lb) or Both (default). Metric/US each offer their own units when setting up an item; Both offers all. An item's current unit is always shown, so switching never alters or hides it. US units are separate codes (`fl_oz`, `gal`, `oz`, `lb`) so volume and weight can't be confused.
+- **Currency:** USD (default) or CAD. The app shows a plain "$"; PDFs show the code ("CAD 800.00"); emails show "$" (USD) or "CA$" (CAD). A draft invoice records its currency when it is created (`Invoice.currency`), so a later change doesn't relabel old invoices. Plan prices (Stripe) are unaffected.
 
 ---
 
@@ -1240,3 +1271,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.9 | 2026-08-03 | Probable | Pre-launch hardening: security ACL (`allowedPropertyIds`, owner-only property update/delete), Decimal invoices, dependency majors, API route split, UX polish; Categories / Organization / UserMembership / BR-10–12 marked Done; post-launch gaps remain (E4-3 bulk import, E4-6 locale units, E7-4/E7-6 reports, NFR-14 event logs) |
 | 1.10 | 2026-12-01 | Probable | Stock UX overhaul (David’s feedback): single-screen Stock view (tabs removed, Activity under More); bulk receive grid + `POST /api/stock-intake`; common-items catalogue + `POST /api/supply-items/bulk`; category dropdown with server-side case canonicalisation; plain-language counting unit and “Items in each pack” wording; SKU price optional until first receipt (nullable `Sku.purchasePrice`/`unitRate`; `PRICE_MISSING` guard on replenishment); stories E2-13, E2-14, E4-9, E4-10; packs identified by item + brand + size (`Sku.brand`, `DUPLICATE_PACK`, generated names); supplier recorded per receipt (`StockTransaction.supplier`); Adjust stock UI (SL-5); plain-language Replenish/Transfer/Return dialogs and property “Keep stocked at / sent since the last invoice” (no “SKU”, “base qty”, “par quantity” jargon); containers × size pack entry; remaining jargon removed (Reports/Shopping list “Reorder when below” with units, “pack types” instead of SKUs in plans/limits/messages, Home “Nothing in stock yet”, receive grid “How many bought” with what it counts) |
 | 1.11 | 2026-12-05 | Probable | Properties UX (David’s feedback): property page split into Overview (Replenish, unbilled lines, recent moves) and Settings (details, linked locations with unlink, usual items, archive) with `?tab=` URL state; `POST /api/properties/bulk` + grid; `POST /api/properties/:id/supply-items/bulk` + picker with copy-from-property; `QuantityField` (unit inside the box + pack hints; litres spelled out); Replenish lists the property’s usual items first; sparing-decimals policy applied app-wide incl. invoices/PDF/email/CSV (§9.1); stories E3-8–E3-10, E5-11 |
+| 1.12 | 2026-12-10 | Probable | Units, currency and wording (David’s “Things to check”): team setting for Metric / US / Both measurements (new units fl oz, gal, oz, lb; no conversion); team currency USD / CAD (plain “$” in the app, code on PDFs, `Invoice.currency` fixed at creation); one plain-language vocabulary applied to screens, errors, invoice lines, CSV headers, PDF and email (§9.2, §9.3); `FormField` help line instead of tooltips; stories E5-12–E5-14 |

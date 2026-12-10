@@ -252,7 +252,7 @@ export const LoginPage: React.FC = () => {
           <Icon name="home" size={18} />
           Home
         </Link>
-        <img src="/logo.png" alt="StockStay" className="login-logo" />
+        <img src="/logo.png" alt="Stock Stay" className="login-logo" />
         <h1 className="brand-name">
           <span className="brand-stock">Stock</span>
           <span className="brand-stay">Stay</span>

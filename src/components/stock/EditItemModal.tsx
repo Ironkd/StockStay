@@ -9,7 +9,7 @@ import { Button, ConfirmDialog, EmptyState, FormField, Modal } from "../ui";
 import { CategoryCombobox } from "./CategoryCombobox";
 import { CountingField } from "./CountingField";
 import { formatCurrency, toInputString } from "../../utils/format";
-import { isMeasured, packLabel, packSizeHelp, packTotal, sameBrand } from "../../utils/units";
+import { isMeasured, packLabel, packSizeHelp, packTotal, sameBrand, unitShort } from "../../utils/units";
 import { PackContentsField } from "./PackContentsField";
 
 type PackDraft = {
@@ -133,11 +133,11 @@ export const EditItemModal: React.FC<Props> = ({
       point = Number(reorderPoint === "" ? 0 : reorderPoint);
       qty = Number(reorderQuantity === "" ? 0 : reorderQuantity);
       if (!Number.isFinite(point) || point < 0) {
-        setError("“Reorder when below” must be zero or more.");
+        setError("“Tell me when I have fewer than” must be zero or more.");
         return;
       }
       if (!Number.isFinite(qty) || qty < 0) {
-        setError("“Suggested order amount” must be zero or more.");
+        setError("“Usually buy” must be zero or more.");
         return;
       }
     }
@@ -185,7 +185,7 @@ export const EditItemModal: React.FC<Props> = ({
     if (size == null) {
       setPackError(
         isMeasured(unitCode)
-          ? `Enter the size of each container, in ${unitCode}.`
+          ? `Enter the size of each container, in ${unitShort(unitCode)}.`
           : "Enter how many items are in each pack (or tick “Sold individually”)."
       );
       return;
@@ -297,9 +297,9 @@ export const EditItemModal: React.FC<Props> = ({
 
           {locationId ? (
             <div className="stock-form-section">
-              <h4 className="stock-section-title">Reorder at {locationName || "this location"}</h4>
+              <h4 className="stock-section-title">Low-stock alert at {locationName || "this location"}</h4>
               <div className="form-grid stock-modal-grid">
-                <FormField label="Reorder when below">
+                <FormField label="Tell me when I have fewer than">
                   {(inputProps) => (
                     <input
                       {...inputProps}
@@ -313,7 +313,7 @@ export const EditItemModal: React.FC<Props> = ({
                     />
                   )}
                 </FormField>
-                <FormField label="Suggested order amount">
+                <FormField label="Usually buy">
                   {(inputProps) => (
                     <input
                       {...inputProps}
@@ -329,8 +329,9 @@ export const EditItemModal: React.FC<Props> = ({
                 </FormField>
               </div>
               <p className="stock-form-note">
-                Both in {unitCode === "ea" || !unitCode ? "items" : unitCode}. You’ll see a “Low”
-                tag when stock drops below the first number.
+                Both in {unitCode === "ea" || !unitCode ? "items" : unitShort(unitCode)}. You’ll see a “Low”
+                tag when stock drops below the first number. “Usually buy” is how much you normally order
+                when it does.
               </p>
             </div>
           ) : null}

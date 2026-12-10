@@ -144,7 +144,7 @@ describe("LocationStockView (single screen)", () => {
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
 
-    for (const heading of ["Cleaning", "Kitchen", "Uncategorized Items"]) {
+    for (const heading of ["Cleaning", "Kitchen", "Uncategorized items"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
     }
     // Items with no stock here still appear, marked as such.

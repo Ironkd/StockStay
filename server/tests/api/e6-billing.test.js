@@ -127,7 +127,7 @@ describe("E6 Client billing", () => {
       .get("/api/invoices/export.csv")
       .set(authHeader(scenario.token));
     expect(csv.status).toBe(200);
-    expect(String(csv.text || csv.body)).toContain("invoiceNumber");
+    expect(String(csv.text || csv.body)).toContain("Invoice number,Client,Status");
   });
 
   it("E6-4/E6-7 update draft status", async () => {

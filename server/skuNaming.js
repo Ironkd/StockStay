@@ -25,7 +25,13 @@ function formatPackSize(packSize) {
   return new Decimal(packSize).toDecimalPlaces(6).toString();
 }
 
-const MEASURED_UNITS = new Set(["ml", "l", "g", "kg"]);
+const MEASURED_UNITS = new Set(["ml", "l", "g", "kg", "fl_oz", "gal", "oz", "lb"]);
+
+/** How a unit reads inside a name: "fl oz" rather than the stored code "fl_oz". */
+const UNIT_SHORT = { fl_oz: "fl oz" };
+export function unitShort(unitCode) {
+  return UNIT_SHORT[unitCode] ?? unitCode;
+}
 
 /**
  * e.g. "Toilet paper (Kirkland, pack of 40)", "Sponge (single)", "Bleach (Kirkland, 2250 ml pack)".
@@ -35,7 +41,7 @@ export function autoSkuName(itemName, brand, packSize, unitCode) {
   const size = new Decimal(packSize);
   let label;
   if (unitCode && MEASURED_UNITS.has(unitCode)) {
-    label = `${formatPackSize(size)} ${unitCode} pack`;
+    label = `${formatPackSize(size)} ${unitShort(unitCode)} pack`;
   } else {
     label = size.eq(1) ? "single" : `pack of ${formatPackSize(size)}`;
   }

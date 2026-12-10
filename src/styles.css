@@ -715,6 +715,12 @@ button.property-supply-card-remove:hover:not(:disabled) {
   color: var(--color-gray-500);
 }
 
+.field-help {
+  font-size: var(--text-xs);
+  color: var(--color-gray-500);
+  line-height: 1.4;
+}
+
 .field-error {
   font-size: var(--text-xs);
   color: var(--color-danger);

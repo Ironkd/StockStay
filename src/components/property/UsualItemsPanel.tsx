@@ -244,7 +244,11 @@ export const UsualItemsPanel: React.FC<Props> = ({
               </select>
             )}
           </FormField>
-          <FormField label="Keep stocked at (optional)" className="property-add-item-field">
+          <FormField
+            label="Keep stocked at (optional)"
+            help="The amount you aim to have at this property."
+            className="property-add-item-field"
+          >
             {(inputProps) => (
               <QuantityField
                 compact

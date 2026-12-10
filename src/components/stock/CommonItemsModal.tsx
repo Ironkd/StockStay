@@ -94,7 +94,7 @@ export const CommonItemsModal: React.FC<Props> = ({ units, existingItems, onClos
     for (const c of chosen) {
       const unit = unitByCode(units, c.unit);
       if (!unit) {
-        setError("Units of measure haven’t loaded. Refresh the page and try again.");
+        setError("Couldn’t load the counting options. Please refresh the page and try again.");
         return;
       }
       items.push({ name: c.name, category: c.category, baseUnitId: unit.id });

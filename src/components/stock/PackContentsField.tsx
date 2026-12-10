@@ -1,5 +1,5 @@
 import React from "react";
-import { isMeasured, packSizeShort, packTotal, packSizeLabel } from "../../utils/units";
+import { isMeasured, packSizeShort, packTotal, packSizeLabel, unitExampleSize, unitShort } from "../../utils/units";
 import { formatQty } from "../../utils/format";
 
 type Props = {
@@ -82,8 +82,8 @@ export const PackContentsField: React.FC<Props> = ({
           min="0"
           step="any"
           inputMode="decimal"
-          aria-label={`Size of each container in ${unitCode}${suffix}`}
-          placeholder={`size in ${unitCode}`}
+          aria-label={`Size of each container in ${unitShort(unitCode)}${suffix}`}
+          placeholder={`size in ${unitShort(unitCode)}`}
           value={each}
           onChange={(e) => onChange({ count, each: e.target.value })}
           aria-invalid={invalid || undefined}
@@ -92,8 +92,8 @@ export const PackContentsField: React.FC<Props> = ({
       </div>
       <span className="bulk-cell-note" aria-live="polite">
         {total != null
-          ? `${formatQty(n)} × ${formatQty(Number(each))} ${unitCode} = ${formatQty(total)} ${unitCode} per pack`
-          : `e.g. 3 bottles of 750 ${unitCode}: enter 3 × 750`}
+          ? `${formatQty(n)} × ${formatQty(Number(each))} ${unitShort(unitCode)} = ${formatQty(total)} ${unitShort(unitCode)} per pack`
+          : `e.g. 3 bottles of ${unitExampleSize(unitCode)} ${unitShort(unitCode)}: enter 3 × ${unitExampleSize(unitCode)}`}
       </span>
     </div>
   );

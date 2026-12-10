@@ -31,10 +31,10 @@ app.post("/api/billing/create-checkout-session", authenticateToken, async (req, 
     }
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.organizationId) {
-      return res.status(400).json({ message: "You must belong to an organization to upgrade." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!currentUser.isOrgOwner) {
-      return res.status(403).json({ message: "Only the organization owner can manage billing." });
+      return res.status(403).json({ message: "Only the account owner can manage billing." });
     }
     const base = (APP_URL || "").replace(/\/$/, "");
     const successUrl = req.body.successUrl || `${base}/dashboard?checkout=success`;
@@ -54,7 +54,7 @@ app.post("/api/billing/create-checkout-session", authenticateToken, async (req, 
     res.json({ url });
   } catch (error) {
     console.error("Create checkout session error:", error);
-    res.status(500).json({ message: "Failed to create checkout session." });
+    res.status(500).json({ message: "We couldn't start checkout. Please try again." });
   }
 });
 
@@ -65,10 +65,10 @@ app.post("/api/billing/customer-portal", authenticateToken, async (req, res) => 
     }
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.organizationId) {
-      return res.status(400).json({ message: "You must belong to an organization." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!currentUser.isOrgOwner) {
-      return res.status(403).json({ message: "Only the organization owner can manage billing." });
+      return res.status(403).json({ message: "Only the account owner can manage billing." });
     }
     const customerId = await ensureOrgStripeCustomer(currentUser.organizationId, currentUser.email);
     const base = (APP_URL || "").replace(/\/$/, "");
@@ -80,7 +80,7 @@ app.post("/api/billing/customer-portal", authenticateToken, async (req, res) => 
     res.json({ url });
   } catch (error) {
     console.error("Customer portal error:", error);
-    res.status(500).json({ message: "Failed to open billing portal." });
+    res.status(500).json({ message: "We couldn't open the billing page. Please try again." });
   }
 });
 
@@ -89,17 +89,17 @@ app.patch("/api/billing/extra-user", authenticateToken, async (req, res) => {
   try {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.organizationId) {
-      return res.status(400).json({ message: "You must belong to an organization." });
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
     if (!currentUser.isOrgOwner) {
-      return res.status(403).json({ message: "Only the organization owner can manage extra user slots." });
+      return res.status(403).json({ message: "Only the account owner can manage extra users." });
     }
     const org = await organizationOps.findById(currentUser.organizationId);
-    if (!org) return res.status(404).json({ message: "Organization not found." });
+    if (!org) return res.status(404).json({ message: "We couldn't find your account." });
     const effectivePlan = getEffectivePlan(org);
     const limits = getPlanLimits(effectivePlan);
     if (limits.baseMaxUsers == null) {
-      return res.status(400).json({ message: "Extra user slots are only for Starter and Pro plans." });
+      return res.status(400).json({ message: "Extra users are only available on the Starter and Pro plans." });
     }
     const maxExtra = limits.maxExtraUserSlots ?? 0;
     const quantity = typeof req.body.quantity === "number" ? Math.max(0, Math.min(maxExtra, Math.floor(req.body.quantity))) : (org.extraUserSlots ?? 0);
@@ -107,7 +107,7 @@ app.patch("/api/billing/extra-user", authenticateToken, async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error("Extra user slots error:", error);
-    res.status(500).json({ message: "Failed to update extra user slots." });
+    res.status(500).json({ message: "We couldn't update the extra users. Please try again." });
   }
 });
 }

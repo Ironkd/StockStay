@@ -134,7 +134,7 @@ export const PropertiesPage: React.FC = () => {
       toast.success("Property archived");
       setArchiveTarget(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to archive property");
+      toast.error(err instanceof Error ? err.message : "Couldn’t archive the property. Please try again.");
     } finally {
       setArchiveBusy(false);
     }
@@ -145,7 +145,7 @@ export const PropertiesPage: React.FC = () => {
       await setPropertyArchived(property.id, false);
       toast.success("Property restored");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to restore property");
+      toast.error(err instanceof Error ? err.message : "Couldn’t restore the property. Please try again.");
     }
   };
 
@@ -258,7 +258,7 @@ export const PropertiesPage: React.FC = () => {
                   <th>Property</th>
                   <th>Location</th>
                   <th>Client</th>
-                  <th>Linked stock locations</th>
+                  <th>Storage locations</th>
                   <th aria-label="Manage" />
                 </tr>
               </thead>

@@ -6,17 +6,17 @@ export type MarkupInfo = {
   label: string;
 };
 
-/** Match server effectiveMarkup: property override → client default → 0 */
+/** Match server effectiveMarkup: property's own markup → client's standard markup → 0 */
 export function effectiveMarkup(
   property: Property | undefined | null,
   client?: Client | null,
   clients: Client[] = []
 ): MarkupInfo {
-  if (!property) return { pct: 0, label: "No markup" };
+  if (!property) return { pct: 0, label: "none" };
 
   if (property.markupPercentage != null && property.markupPercentage !== "") {
     const pct = Number(property.markupPercentage) || 0;
-    return { pct, label: `Property override ${pct}%` };
+    return { pct, label: `Set for this property (${pct}%)` };
   }
 
   const resolved =
@@ -24,10 +24,10 @@ export function effectiveMarkup(
 
   if (resolved) {
     const pct = Number(resolved.defaultMarkupPercentage ?? 0) || 0;
-    return { pct, label: `Client default ${pct}%` };
+    return { pct, label: `Client's standard (${pct}%)` };
   }
 
-  return { pct: 0, label: "No markup" };
+  return { pct: 0, label: "none" };
 }
 
 /** billBackAmount = baseQty × unitRate × (1 + markup/100); credits negative */

@@ -13,7 +13,7 @@ import { Button, Combobox, ConfirmDialog, Icon, Modal } from "../ui";
 import type { ComboboxOption } from "../ui";
 import { AddSupplyItemModal } from "./AddSupplyItemModal";
 import { formatCurrency, formatQty } from "../../utils/format";
-import { isMeasured, packLabel, packNoun, packTotal, sameBrand } from "../../utils/units";
+import { isMeasured, packLabel, packNoun, packTotal, sameBrand, unitShort } from "../../utils/units";
 import { PackContentsField } from "./PackContentsField";
 
 type Field = "item" | "pack" | "quantity" | "price";
@@ -313,7 +313,7 @@ export const BulkReceiveModal: React.FC<Props> = ({
         const size = packTotal(unitCode, r.packSize, r.packEach);
         if (size == null) {
           errors.pack = isMeasured(unitCode)
-            ? `Enter the size of each container, in ${unitCode}.`
+            ? `Enter the size of each container, in ${unitShort(unitCode)}.`
             : "Enter how many are in each pack.";
         } else if (
           (skusByItem.get(item.id) || []).some(

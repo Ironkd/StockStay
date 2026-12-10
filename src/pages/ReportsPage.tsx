@@ -27,19 +27,33 @@ const formatDate = (iso: string) =>
 
 const TRANSACTION_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "All types" },
-  { value: "receipt", label: "Receipt" },
+  { value: "receipt", label: "Stock received" },
   { value: "adjustment", label: "Adjustment" },
-  { value: "replenishment_out", label: "Replenishment out" },
-  { value: "replenishment_in", label: "Replenishment in" },
+  { value: "replenishment_out", label: "Sent to property" },
+  { value: "replenishment_in", label: "Returned from property" },
   { value: "invoice", label: "Invoice" },
 ];
 
 const transactionTypeLabel: Record<string, string> = {
-  receipt: "Receipt",
+  receipt: "Stock received",
   adjustment: "Adjustment",
-  replenishment_out: "Replenishment out",
-  replenishment_in: "Replenishment in",
+  replenishment_out: "Sent to property",
+  replenishment_in: "Returned from property",
   invoice: "Invoice",
+};
+
+const REFERENCE_TYPE_LABEL: Record<string, string> = {
+  replenishment: "Sent to property",
+  stock_intake: "Received",
+  transfer_compensation: "Transfer correction",
+};
+
+/** Plain-language "why" for a stock movement (never the raw reference type or its id). */
+const referenceLabel = (transaction: StockTransaction): string => {
+  if (transaction.referenceType && REFERENCE_TYPE_LABEL[transaction.referenceType]) {
+    return REFERENCE_TYPE_LABEL[transaction.referenceType];
+  }
+  return transaction.reason || "—";
 };
 
 const REPORT_TRANSACTION_LIMIT = 1000;
@@ -158,7 +172,7 @@ export const ReportsPage: React.FC = () => {
         setLocations([]);
         setSkus([]);
         setThresholdsByLocation(new Map());
-        setStockError("Failed to load location stock.");
+        setStockError("Couldn’t load your stock levels. Please try again.");
       })
       .finally(() => {
         if (!isMountedRef.current || requestId !== stockRequestIdRef.current) {
@@ -194,7 +208,7 @@ export const ReportsPage: React.FC = () => {
           return;
         }
         setTransactions([]);
-        setTransactionsError("Failed to load transactions.");
+        setTransactionsError("Couldn’t load the stock activity. Please try again.");
       })
       .finally(() => {
         if (!isMountedRef.current || requestId !== transactionRequestIdRef.current) {
@@ -228,11 +242,11 @@ export const ReportsPage: React.FC = () => {
 
   const describeEntity = (row: StockTransaction): string => {
     if (row.entityType === "property_stock") {
-      return "Property stock (archived)";
+      return "Old property record";
     }
     const hit = skuByStockOnHandId.get(row.entityId);
-    if (hit) return `${hit.sku.name} @ ${hit.locationName}`;
-    return "Stock on hand";
+    if (hit) return `${hit.sku.name}, ${hit.locationName}`;
+    return "Stock";
   };
 
   const locationOnHandRows = useMemo((): LocationOnHandRow[] => {
@@ -273,7 +287,7 @@ export const ReportsPage: React.FC = () => {
               locations.find((l) => l.id === locId)?.name ||
               "Location",
             supplyItemId,
-            supplyItemName: sku.supplyItem?.name || "Supply item",
+            supplyItemName: sku.supplyItem?.name || "Item",
             category: (sku.supplyItem?.category || "").trim(),
             onHandBase: base,
           });
@@ -292,7 +306,7 @@ export const ReportsPage: React.FC = () => {
               locations.find((l) => l.id === locId)?.name ||
               "Location",
             supplyItemId: t.supplyItemId,
-            supplyItemName: t.supplyItem?.name || "Supply item",
+            supplyItemName: t.supplyItem?.name || "Item",
             category: (t.supplyItem?.category || "").trim(),
             onHandBase: Number(t.onHandBase) || 0,
           });
@@ -338,7 +352,7 @@ export const ReportsPage: React.FC = () => {
       <section className="report-section">
         <SectionHeader
           compact
-          title="Location stock on hand"
+          title="Stock by location"
           actions={
             locationOnHandRows.length > 0 ? (
               <Button
@@ -350,9 +364,9 @@ export const ReportsPage: React.FC = () => {
                       "Location",
                       "Item",
                       "Category",
-                      "On hand",
+                      "In stock",
                       "Unit",
-                      "Reorder when below",
+                      "Low-stock alert at",
                       "Status",
                     ],
                     ...locationOnHandRows.map((r) => [
@@ -371,7 +385,7 @@ export const ReportsPage: React.FC = () => {
                   );
                 }}
               >
-                Export (CSV)
+                Download spreadsheet (CSV)
               </Button>
             ) : undefined
           }
@@ -421,9 +435,9 @@ export const ReportsPage: React.FC = () => {
           </label>
         </div>
         {loadingStocks ? (
-          <EmptyState title="Loading location stock…" />
+          <EmptyState title="Loading stock levels…" />
         ) : stockError ? (
-          <EmptyState title="Couldn't load location stock" body={stockError} error primaryLabel="Retry" onPrimary={loadStocks} />
+          <EmptyState title="Couldn't load stock levels" body={stockError} error primaryLabel="Retry" onPrimary={loadStocks} />
         ) : (
           <div className="table-wrapper">
             <table className="reports-movements-table">
@@ -432,8 +446,8 @@ export const ReportsPage: React.FC = () => {
                   <th>Location</th>
                   <th>Item</th>
                   <th>Category</th>
-                  <th>On hand</th>
-                  <th>Reorder when below</th>
+                  <th>In stock</th>
+                  <th>Low-stock alert at</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -471,7 +485,7 @@ export const ReportsPage: React.FC = () => {
           </div>
         )}
         {!loadingStocks && !stockError && locationOnHandRows.length === 0 && (
-          <EmptyState title="No location stock matches the filters." />
+          <EmptyState title="No stock matches the filters." />
         )}
       </section>
 
@@ -486,16 +500,13 @@ export const ReportsPage: React.FC = () => {
                 size="sm"
                 onClick={() => {
                   const rows = [
-                    ["Date", "Type", "Entity", "Item", "Qty delta", "Reference"],
+                    ["Date", "Type", "Item", "Change", "Reference"],
                     ...transactions.map((t) => [
                       formatDate(getTransactionBusinessDate(t)),
                       transactionTypeLabel[t.transactionType] ?? t.transactionType,
-                      t.entityType,
                       describeEntity(t),
                       toInputString(t.quantityDelta),
-                      t.referenceType
-                        ? `${t.referenceType}:${t.referenceId ?? ""}`
-                        : t.reason ?? "—",
+                      referenceLabel(t),
                     ]),
                   ];
                   downloadCsv(
@@ -504,7 +515,7 @@ export const ReportsPage: React.FC = () => {
                   );
                 }}
               >
-                Export (CSV)
+                Download spreadsheet (CSV)
               </Button>
             ) : undefined
           }
@@ -559,7 +570,7 @@ export const ReportsPage: React.FC = () => {
                   <th>Date</th>
                   <th>Type</th>
                   <th>Item</th>
-                  <th>Qty delta</th>
+                  <th>Change</th>
                   <th>Reference</th>
                 </tr>
               </thead>
@@ -579,7 +590,7 @@ export const ReportsPage: React.FC = () => {
                         {formatQty(t.quantityDelta)}
                       </span>
                     </td>
-                    <td>{t.referenceType ? `${t.referenceType}` : t.reason ?? "—"}</td>
+                    <td>{referenceLabel(t)}</td>
                   </tr>
                 ))}
               </tbody>

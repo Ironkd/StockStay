@@ -87,7 +87,7 @@ vi.mock("../services/propertySupplyItemsApi", () => ({
 }));
 
 // Stock-flow dialogs are covered elsewhere; here we only care that they open.
-vi.mock("../components/ReplenishModal", () => ({ ReplenishModal: () => <div role="dialog">Replenish dialog</div> }));
+vi.mock("../components/ReplenishModal", () => ({ ReplenishModal: () => <div role="dialog">Send stock dialog</div> }));
 vi.mock("../components/ReturnStockModal", () => ({ ReturnStockModal: () => <div role="dialog">Return dialog</div> }));
 vi.mock("../components/TransferStockModal", () => ({ TransferStockModal: () => <div role="dialog">Move dialog</div> }));
 
@@ -160,28 +160,28 @@ beforeEach(() => {
 });
 
 describe("PropertyDetailPage: Overview is the main experience", () => {
-  it("opens on Overview with a Replenish button; stocked items are not part of it", async () => {
+  it("opens on Overview with a Send stock button; stocked items are not part of it", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Beach House" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("button", { name: "Replenish" })).toBeInTheDocument();
-    expect(await screen.findByText(/Unbilled lines \(1\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send stock" })).toBeInTheDocument();
+    expect(await screen.findByText(/Not yet invoiced \(1\)/)).toBeInTheDocument();
     expect(screen.getByText("Recent moves")).toBeInTheDocument();
 
     // The old "Stocked items" card and its controls are gone from the main view.
     expect(screen.queryByText("Usual items")).not.toBeInTheDocument();
     expect(screen.queryByText("Stocked items")).not.toBeInTheDocument();
     expect(screen.queryByText("Keep stocked at")).not.toBeInTheDocument();
-    expect(screen.queryByText("Linked stock locations")).not.toBeInTheDocument();
+    expect(screen.queryByText("Where this property’s supplies come from")).not.toBeInTheDocument();
   });
 
-  it("opens the replenish dialog from the page-level button, and Return/Move from the menu", async () => {
+  it("opens the send stock dialog from the page-level button, and Return/Move from the menu", async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole("heading", { name: "Beach House" });
 
-    await user.click(screen.getByRole("button", { name: "Replenish" }));
-    expect(screen.getByText("Replenish dialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send stock" }));
+    expect(screen.getByText("Send stock dialog")).toBeInTheDocument();
   });
 
   it("Return stock and Move to another property live in the actions menu", async () => {
@@ -207,7 +207,7 @@ describe("PropertyDetailPage: Overview is the main experience", () => {
     const row = (await screen.findByText("Jug cleaner", { selector: "td" })).closest("tr") as HTMLElement;
     expect(row).toHaveTextContent("0.33 ml");
     expect(row).toHaveTextContent("$1,234.50");
-    expect(screen.getByText(/Markup override 12\.5%/)).toBeInTheDocument();
+    expect(screen.getByText(/Markup for this property 12\.5%/)).toBeInTheDocument();
   });
 
   it("recent moves say what was sent, in plain units", async () => {
@@ -229,9 +229,9 @@ describe("PropertyDetailPage: Settings", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/properties/p1?tab=settings");
     expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Details")).toBeInTheDocument();
-    expect(screen.getByText("Linked stock locations")).toBeInTheDocument();
+    expect(screen.getByText("Where this property’s supplies come from")).toBeInTheDocument();
     expect(screen.getByText("Usual items")).toBeInTheDocument();
-    expect(screen.queryByText(/Unbilled lines/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not yet invoiced/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Overview" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/properties/p1");
@@ -246,10 +246,10 @@ describe("PropertyDetailPage: Settings", () => {
 
   it("an unknown tab falls back to Overview", async () => {
     renderPage("/properties/p1?tab=nonsense");
-    expect(await screen.findByText(/Unbilled lines/)).toBeInTheDocument();
+    expect(await screen.findByText(/Not yet invoiced/)).toBeInTheDocument();
   });
 
-  it("shows property details and the linked stock locations", async () => {
+  it("shows property details and the connected storage locations", async () => {
     renderPage("/properties/p1?tab=settings");
     const details = (await screen.findByText("Details")).closest("section, div.panel, .panel") as HTMLElement;
     expect(within(details).getByText("1 Beach Rd")).toBeInTheDocument();
@@ -259,14 +259,14 @@ describe("PropertyDetailPage: Settings", () => {
     expect(screen.queryByText("Garage")).not.toBeInTheDocument(); // not linked
   });
 
-  it("unlinks a location after confirming", async () => {
+  it("disconnects a location after confirming", async () => {
     const user = userEvent.setup();
     unlinkMock.mockResolvedValue({ message: "ok" });
     renderPage("/properties/p1?tab=settings");
-    await user.click(await screen.findByRole("button", { name: "Unlink Central supply" }));
-    expect(screen.getByText(/Unlink Central supply from Beach House/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Disconnect Central supply" }));
+    expect(screen.getByText(/Disconnect Central supply from Beach House/)).toBeInTheDocument();
     expect(unlinkMock).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Unlink" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(unlinkMock).toHaveBeenCalledWith("loc-1", "p1"));
   });
 
@@ -292,12 +292,12 @@ describe("PropertyDetailPage: Settings", () => {
 
   it("shows an error when saving 'keep stocked at' fails, instead of silently doing nothing", async () => {
     const user = userEvent.setup();
-    upsertMock.mockRejectedValueOnce(new Error("Archived properties cannot be changed."));
+    upsertMock.mockRejectedValueOnce(new Error("Archived properties can't be changed."));
     renderPage("/properties/p1?tab=settings");
     const soapRow = (await screen.findByText("Soap", { selector: "td" })).closest("tr") as HTMLElement;
     await user.click(within(soapRow).getByRole("button", { name: /Change keep stocked at/ }));
     await user.click(within(soapRow).getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Archived properties cannot be changed.")).toBeInTheDocument();
+    expect(await screen.findByText("Archived properties can't be changed.")).toBeInTheDocument();
   });
 
   it("usual items: adding one shows the unit of the chosen item", async () => {
@@ -339,13 +339,13 @@ describe("PropertyDetailPage: who can do what", () => {
     canWrite = false;
     renderPage();
     await screen.findByRole("heading", { name: "Beach House" });
-    expect(screen.queryByRole("button", { name: "Replenish" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send stock" })).not.toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("tab", { name: "Settings" }));
     expect(await screen.findByText("Usual items")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add several…" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Unlink/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Disconnect/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Change keep stocked at/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add item" })).not.toBeInTheDocument();
   });

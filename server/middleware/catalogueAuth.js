@@ -29,7 +29,7 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
   async function attachUser(req, res) {
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.teamId) {
-      res.status(400).json({ message: "User does not belong to a team." });
+      res.status(400).json({ message: "Your account isn't part of a team yet." });
       return null;
     }
     req.currentUser = currentUser;
@@ -41,7 +41,7 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
       const user = await attachUser(req, res);
       if (!user) return;
       if (!userCanAccessCatalogue(user, userHasPageAccess)) {
-        return res.status(403).json({ message: "You do not have access to catalogue data." });
+        return res.status(403).json({ message: "You don't have access to stock items." });
       }
       next();
     } catch (err) {
@@ -58,8 +58,8 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
         return res.status(403).json({
           code: isViewer ? "VIEWER_READ_ONLY" : undefined,
           message: isViewer
-            ? "Viewers have read-only access and cannot make changes."
-            : "You do not have permission to modify catalogue data.",
+            ? "Viewers can look but can't make changes."
+            : "You don't have permission to change stock items.",
         });
       }
       next();
@@ -73,7 +73,7 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
       const user = await attachUser(req, res);
       if (!user) return;
       if (!userHasPageAccess(user, "inventory")) {
-        return res.status(403).json({ message: "You do not have access to Inventory." });
+        return res.status(403).json({ message: "You don't have access to Stock." });
       }
       next();
     } catch (err) {
@@ -86,12 +86,12 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
       const user = await attachUser(req, res);
       if (!user) return;
       if (!userHasPageAccess(user, "inventory")) {
-        return res.status(403).json({ message: "You do not have access to Inventory." });
+        return res.status(403).json({ message: "You don't have access to Stock." });
       }
       if (!userCanWriteCatalogue(user, userHasPageAccess)) {
         return res.status(403).json({
           code: "VIEWER_READ_ONLY",
-          message: "Viewers have read-only access and cannot make changes.",
+          message: "Viewers can look but can't make changes.",
         });
       }
       next();

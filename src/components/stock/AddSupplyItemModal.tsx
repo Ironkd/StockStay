@@ -101,7 +101,7 @@ export const AddSupplyItemModal: React.FC<Props> = ({
         <CountingField units={units} unitId={unitId} onChange={setUnitId} disabled={busy} />
         {units.length === 0 ? (
           <p className="form-banner stock-form-warning">
-            Units of measure haven’t loaded. Refresh the page, or contact support if this continues.
+            Couldn’t load the counting options. Please refresh the page and try again, or contact support if this keeps happening.
           </p>
         ) : null}
         {error ? (

@@ -37,7 +37,7 @@ const emptyClientForm = {
 const getBillingFrequencyLabel = (billingFrequency?: Client["billingFrequency"]): string => {
   if (billingFrequency === "weekly") return "Weekly";
   if (billingFrequency === "biweekly") return "Biweekly";
-  return "Monthly EOM";
+  return "Monthly (end of month)";
 };
 
 export const ClientsPage: React.FC = () => {
@@ -72,7 +72,7 @@ export const ClientsPage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.email) {
-      toast.error("Name and email are required");
+      toast.error("Enter a name and an email address.");
       return;
     }
 
@@ -281,7 +281,10 @@ export const ClientsPage: React.FC = () => {
           </div>
 
           <div className="form-grid client-form-grid client-form-grid--compact">
-            <FormField label="Default markup %">
+            <FormField
+              label="Standard markup %"
+              help="Percentage added to what you paid when billing the client."
+            >
               {(inputProps) => (
                 <input
                   {...inputProps}
@@ -297,7 +300,10 @@ export const ClientsPage: React.FC = () => {
                 />
               )}
             </FormField>
-            <FormField label="Billing frequency">
+            <FormField
+              label="Billing frequency"
+              help="How often invoices are created for this client."
+            >
               {(inputProps) => (
                 <select
                   {...inputProps}
@@ -335,7 +341,7 @@ export const ClientsPage: React.FC = () => {
               Cancel
             </Button>
             <Button type="submit">
-              {editingClient ? "Save Changes" : "Add Client"}
+              {editingClient ? "Save changes" : "Add client"}
             </Button>
           </div>
         </form>
@@ -345,7 +351,7 @@ export const ClientsPage: React.FC = () => {
         title="Clients"
         actions={
           canWrite ? (
-            <Button onClick={openCreateForm}>Add Client</Button>
+            <Button onClick={openCreateForm}>Add client</Button>
           ) : null
         }
       />
@@ -359,7 +365,7 @@ export const ClientsPage: React.FC = () => {
         {clients.length === 0 ? (
           <EmptyState
             title="No clients yet"
-            primaryLabel={canWrite ? "Add Client" : undefined}
+            primaryLabel={canWrite ? "Add client" : undefined}
             onPrimary={canWrite ? openCreateForm : undefined}
           />
         ) : (
@@ -371,7 +377,7 @@ export const ClientsPage: React.FC = () => {
                     <th>Client</th>
                     <th>Contact</th>
                     <th>Billing frequency</th>
-                    <th>Default markup</th>
+                    <th>Standard markup</th>
                     {canWrite ? <th aria-label="Actions" /> : null}
                   </tr>
                 </thead>

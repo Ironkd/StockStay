@@ -150,7 +150,7 @@ export const TransferStockModal: React.FC<Props> = ({
     e.preventDefault();
     setError("");
     if (!fromPropertyId || !toPropertyId || !stockLocationId || !skuId) {
-      setError("Choose both properties, the location they share, and the item to move.");
+      setError("Choose both properties, the location they both use, and the item to move.");
       return;
     }
     if (!(qty > 0)) {
@@ -232,7 +232,7 @@ export const TransferStockModal: React.FC<Props> = ({
               </select>
             )}
           </FormField>
-          <FormField label="Via stock location" required>
+          <FormField label="Moving through" required>
             {(inputProps) => (
               <select
                 {...inputProps}
@@ -245,7 +245,7 @@ export const TransferStockModal: React.FC<Props> = ({
                   {!fromPropertyId || !toPropertyId
                     ? "Select both properties first"
                     : sharedLocations.length === 0
-                      ? "No shared linked locations"
+                      ? "These properties don’t share a location yet"
                       : "Select…"}
                 </option>
                 {sharedLocations.map((loc) => (
@@ -320,10 +320,10 @@ export const TransferStockModal: React.FC<Props> = ({
         {qty > 0 && selectedSku ? (
           <div className="stock-form-note" aria-live="polite">
             <div>
-              Credit to {fromProperty?.name ?? "the first property"}’s client: {formatMoney(creditEst)} · {fromMarkup.label}
+              Credit to {fromProperty?.name ?? "the first property"}’s client: {formatMoney(creditEst)} · Markup: {fromMarkup.label}
             </div>
             <div>
-              Charge to {toProperty?.name ?? "the second property"}’s client: {formatMoney(chargeEst)} · {toMarkup.label}
+              Charge to {toProperty?.name ?? "the second property"}’s client: {formatMoney(chargeEst)} · Markup: {toMarkup.label}
             </div>
           </div>
         ) : null}

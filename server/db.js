@@ -472,7 +472,7 @@ export const propertyOps = {
     const replenishmentCount = await prisma.replenishment.count({ where: { propertyId: id } });
     if (replenishmentCount > 0) {
       const err = new Error(
-        "Cannot delete a property with replenishment history. Keep it for audit and billing records."
+        "You can't delete a property that has stock history. Archive it instead to keep your records."
       );
       err.code = "HAS_HISTORY";
       throw err;
@@ -480,7 +480,7 @@ export const propertyOps = {
     const invoiceLineCount = await prisma.invoiceLine.count({ where: { propertyId: id } });
     if (invoiceLineCount > 0) {
       const err = new Error(
-        "Cannot delete a property referenced by invoice lines. Keep it for audit and billing records."
+        "You can't delete a property that appears on invoices. Archive it instead to keep your records."
       );
       err.code = "HAS_HISTORY";
       throw err;
@@ -543,7 +543,7 @@ export const clientOps = {
     const propertyCount = await prisma.property.count({ where: { clientId: id } });
     if (propertyCount > 0) {
       const err = new Error(
-        "Cannot delete a client that is still assigned to properties. Reassign properties first."
+        "You can't delete a client that still has properties. Move those properties to another client first."
       );
       err.code = "HAS_HISTORY";
       throw err;
@@ -551,7 +551,7 @@ export const clientOps = {
     const invoiceCount = await prisma.invoice.count({ where: { clientId: id } });
     if (invoiceCount > 0) {
       const err = new Error(
-        "Cannot delete a client with invoice history. Keep the record for audit and billing."
+        "You can't delete a client that has invoices. Keep the record for your billing history."
       );
       err.code = "HAS_HISTORY";
       throw err;

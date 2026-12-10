@@ -89,15 +89,16 @@ export function isWithinLimit(max, currentCount) {
  * @param {string} [params.message]
  */
 export function planLimitErrorBody({ plan, resource, used, max, message }) {
-  const label =
+  // [singular, plural] in the words customers use on the Pricing page.
+  const [singular, plural] =
     {
-      properties: "properties",
-      users: "users",
-      stockLocations: "stock locations",
-      supplyItems: "items",
-      skus: "pack types",
-      inventoryItems: "items in stock",
-    }[resource] || resource;
+      properties: ["property", "properties"],
+      users: ["person", "people"],
+      stockLocations: ["storage location", "storage locations"],
+      supplyItems: ["item type", "item types"],
+      skus: ["brand & size", "brands & sizes"],
+      inventoryItems: ["item in stock", "items in stock"],
+    }[resource] || [resource, resource];
 
   return {
     code: "PLAN_LIMIT",
@@ -108,8 +109,8 @@ export function planLimitErrorBody({ plan, resource, used, max, message }) {
     message:
       message ||
       (max == null
-        ? `Plan limit reached for ${label}.`
-        : `${label.charAt(0).toUpperCase() + label.slice(1)} limit reached (${used}/${max}). Upgrade your plan to add more.`),
+        ? `You've reached your plan's limit for ${plural}. Upgrade to add more.`
+        : `You've reached your plan's limit of ${max} ${max === 1 ? singular : plural}. Upgrade to add more.`),
     upgradePath: "/pricing",
     upgradeAvailable: true,
   };

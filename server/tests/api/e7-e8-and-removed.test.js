@@ -97,7 +97,7 @@ describe("E7 / E8 reports and SaaS", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("LEDGER_VALIDATION");
-    expect(res.body.message).toMatch(/fromDate/i);
+    expect(res.body.message).toMatch(/valid start date/i);
   });
 
   it("E7-2 stock transactions limit orders by business date (effectiveAt), not creation order", async () => {

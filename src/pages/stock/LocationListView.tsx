@@ -87,7 +87,7 @@ export const LocationListView: React.FC<Props> = ({
   return (
     <div className="inventory-page">
       <div className="stock-page-header">
-        <h2 className="stock-page-title">Stock Locations</h2>
+        <h2 className="stock-page-title">Storage locations</h2>
         {canWrite && <Button onClick={openCreate}>New location</Button>}
       </div>
 
@@ -96,7 +96,7 @@ export const LocationListView: React.FC<Props> = ({
           <p className="stock-page-loading">Loading…</p>
         ) : locations.length === 0 ? (
           <EmptyState
-            title="No stock locations yet"
+            title="No storage locations yet"
             primaryLabel={canWrite ? "New location" : undefined}
             onPrimary={canWrite ? openCreate : undefined}
           />
@@ -139,7 +139,7 @@ export const LocationListView: React.FC<Props> = ({
                           <ActionMenu
                             ariaLabel={`Manage ${loc.name}`}
                             items={[
-                              { label: "Edit stock location", onSelect: () => setEditing(loc) },
+                              { label: "Edit storage location", onSelect: () => setEditing(loc) },
                             ]}
                           />
                         </div>
@@ -156,7 +156,7 @@ export const LocationListView: React.FC<Props> = ({
       <Modal
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        title="Add stock location"
+        title="Add storage location"
         maxWidth="420px"
         busy={busy}
       >

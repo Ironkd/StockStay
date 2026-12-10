@@ -74,6 +74,8 @@ export type Invoice = {
   subtotal: number;
   tax: number;
   total: number;
+  /** Currency this invoice was issued in ("USD" | "CAD"); older invoices may not have one. */
+  currency?: string;
   status: "draft" | "sent" | "paid" | "overdue";
   notes?: string;
   createdAt: string;
@@ -116,6 +118,15 @@ export type InvoiceStyle = {
   footerText?: string;
 };
 
+/** Free-trial state for a team (server/trialManager.js getTrialStatus). */
+export type TeamTrialStatus = {
+  isOnTrial: boolean;
+  trialPlan?: string | null;
+  endsAt?: string | null;
+  daysRemaining: number;
+  expired: boolean;
+};
+
 // Team (GET /api/team response)
 export type TeamInfo = {
   id: string;
@@ -134,12 +145,15 @@ export type TeamInfo = {
   billingInterval: string | null;
   isOnTrial: boolean;
   trialEndsAt: string | null;
-  trialStatus?: string;
+  /** From server getTrialStatus(): an object, not a string. */
+  trialStatus?: TeamTrialStatus;
   billingPortalAvailable: boolean;
   invoiceLogoUrl?: string | null;
   invoiceStyle?: InvoiceStyle | null;
   /** IANA timezone for billing period boundaries */
   billingTimezone?: string;
+  unitSystem?: "metric" | "us" | "both";
+  currency?: "USD" | "CAD";
   organizationId?: string;
   organizationName?: string;
   isOrgOwner?: boolean;

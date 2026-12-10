@@ -18,7 +18,7 @@ export const PricingPage: React.FC = () => {
   useEffect(() => {
     fetchPlansConfig()
       .then(setConfig)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load plans"));
+      .catch((err) => setError(err instanceof Error ? err.message : "Couldn’t load the plans. Please try again."));
   }, []);
 
   const tiers = config ? [config.plans.free, config.plans.starter, config.plans.pro] : [];
@@ -37,10 +37,10 @@ export const PricingPage: React.FC = () => {
             </Link>
             <div className="landing-nav-links">
               <Button type="button" variant="secondary" className="nav-button" onClick={() => navigate("/login")}>
-                Sign In
+                Sign in
               </Button>
               <Button type="button" className="nav-button primary" onClick={() => navigate("/login?mode=signup")}>
-                Get Started
+                Get started
               </Button>
             </div>
           </nav>
@@ -51,8 +51,7 @@ export const PricingPage: React.FC = () => {
         <div className="legal-inner">
           <h1>Pricing</h1>
           <p className="legal-updated">
-            Limits below are loaded from the live product config
-            {config ? ` (${config.currency})` : ""}.
+            Plan limits shown here are always up to date{config ? `. Prices are in ${config.currency}` : ""}.
           </p>
 
           {error && (
@@ -107,9 +106,9 @@ export const PricingPage: React.FC = () => {
                     : [
                         `${formatCap(plan.maxProperties)} properties`,
                         `${formatCap(plan.baseMaxUsers ?? plan.maxUsers)} users`,
-                        `${formatCap(plan.maxStockLocations)} stock locations`,
-                        `${formatCap(plan.maxSupplyItems)} items`,
-                        `${formatCap(plan.maxSkus)} pack types`,
+                        `${formatCap(plan.maxStockLocations)} storage location${plan.maxStockLocations === 1 ? "" : "s"}`,
+                        `${plan.maxSupplyItems == null ? "Unlimited" : `Up to ${plan.maxSupplyItems}`} item types`,
+                        `${plan.maxSkus == null ? "Unlimited" : `Up to ${plan.maxSkus}`} brands & sizes`,
                       ]
                   ).map((line) => (
                     <li key={line}>

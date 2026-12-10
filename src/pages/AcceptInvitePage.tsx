@@ -21,7 +21,7 @@ export const AcceptInvitePage: React.FC = () => {
     const accept = async () => {
       if (!token) {
         setStatus("error");
-        setMessage("Missing invitation token.");
+        setMessage("This invitation link looks incomplete. Please open the full link from your email.");
         return;
       }
       if (!isAuthenticated) {
@@ -53,11 +53,11 @@ export const AcceptInvitePage: React.FC = () => {
     status === "success" ? "success" : status === "error" ? "danger" : status === "accepting" ? "info" : "warning";
   const badgeLabel =
     !token
-      ? "Invalid invite"
+      ? "Invitation link problem"
       : status === "success"
         ? "Invitation accepted"
         : status === "error"
-          ? "Invite error"
+          ? "Invitation problem"
           : status === "accepting"
             ? "Joining team"
             : "Preparing invite";
@@ -65,13 +65,13 @@ export const AcceptInvitePage: React.FC = () => {
   const toneClass = status === "error" ? "error-message" : status === "success" ? "success-message" : "login-hint auth-status-hint";
   const bodyMessage =
     !token
-      ? "This invitation link is missing a token."
+      ? "This invitation link looks incomplete. Please open the full link from your email."
       : status === "accepting"
         ? "Accepting your invitation..."
         : status === "success"
           ? message || "You have joined the team successfully. Redirecting..."
           : status === "error"
-            ? message || "Unable to accept this invitation."
+            ? message || "We couldn’t accept this invitation. Please try again."
             : "Preparing to accept your invitation...";
 
   return (
@@ -81,7 +81,7 @@ export const AcceptInvitePage: React.FC = () => {
           <Icon name="home" size={18} />
           Home
         </Link>
-        <img src="/logo.png" alt="StockStay" className="login-logo" />
+        <img src="/logo.png" alt="Stock Stay" className="login-logo" />
         <h1 className="brand-name">
           <span className="brand-stock">Stock</span>
           <span className="brand-stay">Stay</span>

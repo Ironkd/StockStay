@@ -152,11 +152,11 @@ describe("BulkStockedItemsModal", () => {
 
   it("shows the server's message when saving fails and keeps the selection", async () => {
     const user = userEvent.setup();
-    upsertBulkMock.mockRejectedValueOnce(new ApiError("Archived properties cannot be changed.", 400, {}));
+    upsertBulkMock.mockRejectedValueOnce(new ApiError("Archived properties can't be changed.", 400, {}));
     renderModal();
     await user.click(screen.getByRole("checkbox", { name: "Soap" }));
     await user.click(screen.getByRole("button", { name: "Add 1 item" }));
-    expect(await screen.findByText("Archived properties cannot be changed.")).toBeInTheDocument();
+    expect(await screen.findByText("Archived properties can't be changed.")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Soap" })).toBeChecked();
   });
 
