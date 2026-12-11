@@ -11,6 +11,7 @@ import {
 import { prisma } from "../db.js";
 import { mapStockDomainError } from "../middleware/catalogueAuth.js";
 import { assertPropertyAccess, filterByPropertyAccess } from "../middleware/propertyScope.js";
+import { can } from "../roles.js";
 
 /**
  * @param {import("express").Express} app
@@ -204,6 +205,9 @@ app.get("/api/unbilled-lines", authenticateToken, async (req, res) => {
       userHasPageAccess(currentUser, "invoices") || userHasPageAccess(currentUser, "inventory");
     if (!canAccess) {
       return res.status(403).json({ message: "You don't have access to items waiting to be invoiced." });
+    }
+    if (!can(currentUser, "canSeeMoney")) {
+      return res.status(403).json({ message: "Your role can't see charges or prices." });
     }
     const rows = await listUnbilledLines(currentUser.teamId);
     res.json(filterByPropertyAccess(currentUser, rows, (row) => row.property?.id));

@@ -112,11 +112,10 @@ describe("Security: tenancy and ACL", () => {
     expect(invoiceWrite.status).toBe(403);
   });
 
-  it("blocks non-owner members from updating or deleting properties", async () => {
+  it("blocks roles that don't manage properties from updating or deleting them", async () => {
     const owner = await createOwnerContext();
     const member = await createTeamMember(owner.team.id, {
-      teamRole: "member",
-      allowedPages: ["inventory"],
+      teamRole: "stock_manager",
     });
     const property = await createProperty(owner.team.id);
 
@@ -138,7 +137,7 @@ describe("Security: tenancy and ACL", () => {
       name: "Other property",
     });
     const member = await createTeamMember(scenario.team.id, {
-      teamRole: "member",
+      teamRole: "property_manager",
       allowedPages: ["inventory"],
       allowedPropertyIds: [scenario.property.id],
     });
@@ -182,7 +181,7 @@ describe("Security: tenancy and ACL", () => {
     const created = await request(app)
       .post("/api/team/invitations")
       .set(authHeader(owner.token))
-      .send({ email: "invitee@example.com", teamRole: "member" });
+      .send({ email: "invitee@example.com", teamRole: "property_manager" });
     expect(created.status).toBe(201);
     expect(created.body.token).toBeTruthy();
 

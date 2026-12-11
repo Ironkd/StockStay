@@ -6,6 +6,7 @@ import { pathToFileURL } from "url";
 import "dotenv/config";
 import { prisma } from "./db.js";
 import { createCatalogueAuth } from "./middleware/catalogueAuth.js";
+import { createHideMoney } from "./middleware/hideMoney.js";
 import { createRequireWriteAccess } from "./middleware/requireWriteAccess.js";
 import {
   createAuthenticateToken,
@@ -206,9 +207,13 @@ const {
   requireCatalogueWrite,
   requireInventoryRead,
   requireInventoryWrite,
+  requirePropertyManage,
 } = createCatalogueAuth({ loadCurrentUser, userHasPageAccess });
 
 const requireWriteAccess = createRequireWriteAccess({ loadCurrentUser });
+
+// Roles that can't see prices (Housekeeper) never receive money fields, on any endpoint.
+app.use("/api", createHideMoney({ loadCurrentUser }));
 
 registerAllRoutes(app, {
   authenticateToken,
@@ -221,6 +226,7 @@ registerAllRoutes(app, {
   requireCatalogueWrite,
   requireInventoryRead,
   requireInventoryWrite,
+  requirePropertyManage,
   requireWriteAccess,
 });
 

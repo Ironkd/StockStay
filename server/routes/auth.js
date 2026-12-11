@@ -16,6 +16,7 @@ import {
 import { sendVerificationEmail } from "../email.js";
 import { getPlanLimits } from "../trialManager.js";
 import { skipRateLimitInTests } from "../middleware/authHelpers.js";
+import { normalizePropertyLimit, normalizeRole } from "../roles.js";
 
 /**
  * @param {import("express").Express} app
@@ -305,18 +306,14 @@ app.post("/api/auth/signup", signupRateLimiter, signupValidation, async (req, re
           emailVerificationExpiresAt: verificationExpiresAt,
         });
 
+        // An unrecognised stored role gets the least access, never a guess.
+        const invitedRole = normalizeRole(invitation.teamRole) || "viewer";
         await membershipOps.upsertForUserTeam(user.id, invitation.teamId, {
-          teamRole: invitation.teamRole || "member",
+          teamRole: invitedRole,
           maxInventoryItems:
             typeof invitation.maxInventoryItems === "number" ? invitation.maxInventoryItems : null,
-          allowedPages:
-            Array.isArray(invitation.allowedPages) && invitation.allowedPages.length > 0
-              ? invitation.allowedPages
-              : null,
-          allowedPropertyIds:
-            Array.isArray(invitation.allowedPropertyIds) && invitation.allowedPropertyIds.length > 0
-              ? invitation.allowedPropertyIds
-              : null,
+          allowedPages: null,
+          allowedPropertyIds: normalizePropertyLimit(invitedRole, invitation.allowedPropertyIds),
         });
         await userOps.update(user.id, { activeTeamId: invitation.teamId });
 

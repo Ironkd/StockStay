@@ -14,10 +14,10 @@ export function createRequireWriteAccess({ loadCurrentUser }) {
         return res.status(401).json({ message: "Authentication required." });
       }
       req.currentUser = user;
-      if (user.teamRole === "viewer") {
+      if (!user.permissions?.canWrite) {
         return res.status(403).json({
           code: "VIEWER_READ_ONLY",
-          message: "Viewers can look but can't make changes.",
+          message: "Your role is view only, so you can look but not make changes.",
         });
       }
       next();

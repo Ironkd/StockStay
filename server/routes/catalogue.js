@@ -35,7 +35,6 @@ export function registerCatalogueRoutes(app, deps) {
     authenticateToken,
     requireCatalogueRead,
     requireCatalogueWrite,
-    requireInventoryWrite,
     ensureMembershipContext,
   } = deps;
 
@@ -859,7 +858,7 @@ app.get(
 app.put(
   "/api/stock-locations/:locationId/supply-thresholds",
   authenticateToken,
-  requireInventoryWrite,
+  requireCatalogueWrite,
   async (req, res) => {
     try {
       const { supplyItemId, reorderPoint, reorderQuantity } = req.body || {};

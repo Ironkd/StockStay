@@ -93,7 +93,7 @@ export async function createTeamMember(teamId, opts = {}) {
     data: {
       userId: user.id,
       teamId,
-      teamRole: opts.teamRole || "member",
+      teamRole: opts.teamRole || "property_manager",
       maxInventoryItems: opts.maxInventoryItems ?? null,
       allowedPages: opts.allowedPages ? JSON.stringify(opts.allowedPages) : null,
       allowedPropertyIds: opts.allowedPropertyIds

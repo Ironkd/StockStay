@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { readFileSync, existsSync } from 'fs';
 import { qtyStr, moneyStr } from './decimalUtil.js';
+import { normalizeRole, effectivePages, permissionsFor, normalizePropertyLimit } from './roles.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -214,7 +215,7 @@ export const membershipOps = {
       create: {
         userId,
         teamId,
-        teamRole: data.teamRole || "member",
+        teamRole: data.teamRole || "viewer",
         maxInventoryItems: data.maxInventoryItems ?? null,
         allowedPages: stringifyJson(data.allowedPages),
         allowedPropertyIds: stringifyJson(data.allowedPropertyIds),
@@ -331,18 +332,22 @@ export async function getMembershipContext(userId) {
   const membershipSummaries = allMemberships.map((m) => ({
     teamId: m.teamId,
     teamName: m.team?.name ?? null,
-    teamRole: m.teamRole,
+    teamRole: normalizeRole(m.teamRole),
     organizationId: m.team?.organizationId ?? null,
     organizationName: m.team?.organization?.name ?? null,
   }));
 
+  // What a person can do follows from their role (see roles.js). The stored allowedPages column
+  // is no longer read; only the optional property limit is kept, and only for roles that use it.
+  const role = membership ? normalizeRole(membership.teamRole) : null;
   const enrichedUser = {
     ...user,
     teamId: activeTeamId,
-    teamRole: membership?.teamRole ?? null,
+    teamRole: role,
+    permissions: permissionsFor(role),
     maxInventoryItems: membership?.maxInventoryItems ?? null,
-    allowedPages: membership?.allowedPages ?? null,
-    allowedPropertyIds: membership?.allowedPropertyIds ?? null,
+    allowedPages: effectivePages(role),
+    allowedPropertyIds: normalizePropertyLimit(role, membership?.allowedPropertyIds),
     organizationId: organization?.id ?? null,
     isOrgOwner: organization ? organization.ownerId === userId : false,
   };

@@ -30,6 +30,10 @@ app.get("/api/clients", authenticateToken, async (req, res) => {
     }
 
     const clients = await clientOps.findAll(currentUser.teamId);
+    // Roles without the Clients page only need names (to see whose property it is), not contact details.
+    if (!userHasPageAccess(currentUser, "clients")) {
+      return res.json(clients.map((c) => ({ id: c.id, name: c.name })));
+    }
     res.json(clients);
   } catch (error) {
     console.error("Error fetching clients:", error);

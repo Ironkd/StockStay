@@ -7,6 +7,9 @@ import {
   InsufficientStockError,
   LedgerValidationError,
 } from "../stockLedger.js";
+import { can } from "../roles.js";
+
+export const VIEW_ONLY_MESSAGE = "Your role is view only, so you can look but not make changes.";
 
 export function userCanAccessCatalogue(user, userHasPageAccess) {
   return (
@@ -18,8 +21,7 @@ export function userCanAccessCatalogue(user, userHasPageAccess) {
 
 export function userCanWriteCatalogue(user, userHasPageAccess) {
   if (!userCanAccessCatalogue(user, userHasPageAccess)) return false;
-  if (user.teamRole === "viewer") return false;
-  return true;
+  return can(user, "canWrite");
 }
 
 /**
@@ -54,12 +56,20 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
       const user = await attachUser(req, res);
       if (!user) return;
       if (!userCanWriteCatalogue(user, userHasPageAccess)) {
-        const isViewer = user.teamRole === "viewer";
+        const isViewer = !can(user, "canWrite");
         return res.status(403).json({
           code: isViewer ? "VIEWER_READ_ONLY" : undefined,
           message: isViewer
-            ? "Viewers can look but can't make changes."
+            ? VIEW_ONLY_MESSAGE
             : "You don't have permission to change stock items.",
+        });
+      }
+      // Receiving stock and editing items, locations and alerts is for stock managers and up.
+      // (Housekeepers send stock to properties through the replenishment routes instead.)
+      if (!can(user, "canManageStock")) {
+        return res.status(403).json({
+          code: "ROLE_CANNOT_MANAGE_STOCK",
+          message: "Your role can send stock to properties but can't change stock items or locations.",
         });
       }
       next();
@@ -91,7 +101,30 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
       if (!userCanWriteCatalogue(user, userHasPageAccess)) {
         return res.status(403).json({
           code: "VIEWER_READ_ONLY",
-          message: "Viewers can look but can't make changes.",
+          message: VIEW_ONLY_MESSAGE,
+        });
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /** Changing which items a property carries (its setup): Property Manager and up. */
+  async function requirePropertyManage(req, res, next) {
+    try {
+      const user = await attachUser(req, res);
+      if (!user) return;
+      if (!userHasPageAccess(user, "inventory")) {
+        return res.status(403).json({ message: "You don't have access to Stock." });
+      }
+      if (!can(user, "canWrite")) {
+        return res.status(403).json({ code: "VIEWER_READ_ONLY", message: VIEW_ONLY_MESSAGE });
+      }
+      if (!can(user, "canManageProperties")) {
+        return res.status(403).json({
+          code: "ROLE_CANNOT_MANAGE_PROPERTIES",
+          message: "Your role can't change a property's setup.",
         });
       }
       next();
@@ -105,6 +138,7 @@ export function createCatalogueAuth({ loadCurrentUser, userHasPageAccess }) {
     requireCatalogueWrite,
     requireInventoryRead,
     requireInventoryWrite,
+    requirePropertyManage,
   };
 }
 
