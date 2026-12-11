@@ -380,6 +380,20 @@ describe("HomePage", () => {
       expect(document.body.textContent).not.toMatch(/\$\d/);
     });
 
+    it("doesn't offer to receive stock, which a Housekeeper can't do", async () => {
+      mockUseAuth.mockReturnValue({
+        user: {
+          teamRole: "housekeeper",
+          allowedPropertyIds: null,
+          allowedPages: ["home", "inventory"],
+          permissions: { canSeeMoney: false, canWrite: true, canManageStock: false },
+        },
+      });
+      renderHomePage();
+      await screen.findByText("Toilet paper");
+      expect(screen.queryByRole("link", { name: /^Receive/ })).not.toBeInTheDocument();
+    });
+
     it("never asks the server for unbilled charges", async () => {
       renderHomePage();
       await screen.findByText("Toilet paper");

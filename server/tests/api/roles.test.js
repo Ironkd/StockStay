@@ -324,11 +324,13 @@ describe("Housekeepers don't see money", () => {
     expect(JSON.stringify((await get(s, "/api/replenishments")).body)).toMatch(/"billBackAmount"|"unitRate"/);
   });
 
-  it("closes the list of charges waiting to be invoiced to them, and keeps it for everyone with money", async () => {
+  it("keeps charges waiting to be invoiced to roles that have Billing (and prices)", async () => {
     const s = await scenarioWithEveryRole();
-    expect((await get(s.people.housekeeper, "/api/unbilled-lines")).status).toBe(403);
-    expect((await get(s.people.housekeeper, "/api/billing/ready-to-invoice")).status).toBe(403);
-    for (const role of ["admin", "property_manager", "stock_manager", "viewer"]) {
+    for (const role of ["housekeeper", "stock_manager"]) {
+      expect((await get(s.people[role], "/api/unbilled-lines")).status, role).toBe(403);
+      expect((await get(s.people[role], "/api/billing/ready-to-invoice")).status, role).toBe(403);
+    }
+    for (const role of ["admin", "property_manager", "viewer"]) {
       expect((await get(s.people[role], "/api/unbilled-lines")).status, role).toBe(200);
     }
   });

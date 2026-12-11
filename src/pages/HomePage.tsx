@@ -35,7 +35,7 @@ const parseDateAtLocalMidnight = (value: string): Date | null => {
 export const HomePage: React.FC = () => {
   const { user } = useAuth();
   // Charges and invoices are for people who can see money and open Billing (not Housekeepers).
-  const { canSeeBilling } = usePermissions();
+  const { canSeeBilling, canManageStock } = usePermissions();
   const {
     invoices,
     loading: invoicesLoading,
@@ -301,7 +301,7 @@ export const HomePage: React.FC = () => {
               </div>
             </button>
           ) : null}
-          {!stats.hasStockOnHand && (
+          {!stats.hasStockOnHand && canManageStock && (
             <button
               type="button"
               className="stat-card danger clickable-stat-card"
@@ -346,13 +346,15 @@ export const HomePage: React.FC = () => {
                         {row.buy ? ` · Usually buy ${row.buy}` : ""}
                       </span>
                     </div>
-                    <Link
-                      className="home-list-action"
-                      to={`/stock/${row.locationId}?receive=1`}
-                      aria-label={`Receive ${row.itemName} at ${row.locationName}`}
-                    >
-                      Receive
-                    </Link>
+                    {canManageStock ? (
+                      <Link
+                        className="home-list-action"
+                        to={`/stock/${row.locationId}?receive=1`}
+                        aria-label={`Receive ${row.itemName} at ${row.locationName}`}
+                      >
+                        Receive
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>

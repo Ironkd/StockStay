@@ -93,6 +93,8 @@ export const PropertyDetailPage: React.FC = () => {
   const canManageProperty = canWrite && !isArchived;
   const { canManageProperties, canSeeBilling } = usePermissions();
   const canManagePropertySettings = canWrite && canManageProperties;
+  // Connecting locations and choosing usual items is property setup (not just sending stock).
+  const canEditPropertySetup = canManagePropertySettings && !isArchived;
 
   const canAccessProperty = useMemo(() => {
     if (!property || !user) return false;
@@ -316,10 +318,14 @@ export const PropertyDetailPage: React.FC = () => {
             <ActionMenu
               ariaLabel={`Manage ${property.name}`}
               items={[
-                {
-                  label: "View on Billing",
-                  onSelect: () => navigate(`/billing?propertyId=${property.id}`),
-                },
+                ...(canSeeBilling
+                  ? [
+                      {
+                        label: "View on Billing",
+                        onSelect: () => navigate(`/billing?propertyId=${property.id}`),
+                      },
+                    ]
+                  : []),
                 ...(canManageProperty
                   ? [
                       { label: "Return stock", onSelect: () => setShowReturnModal(true) },
@@ -337,7 +343,7 @@ export const PropertyDetailPage: React.FC = () => {
         <div className="property-warning-banner">
           This property is archived. Its billing and stock history remain available, but you can’t make changes while it’s archived.
         </div>
-      ) : !property.clientId ? (
+      ) : !property.clientId && canManagePropertySettings ? (
         <div className="property-warning-banner">
           This property has no billing client. Add one in{" "}
           <button type="button" className="link-button" onClick={() => setTab("settings")}>
@@ -485,10 +491,12 @@ export const PropertyDetailPage: React.FC = () => {
                 <dt>Billing client</dt>
                 <dd>{propertyClient?.name || <Badge tone="warning">No billing client</Badge>}</dd>
               </div>
-              <div>
-                <dt>Markup for this property</dt>
-                <dd>{hasMarkup ? formatPercent(property.markupPercentage) : "Uses the client’s standard markup"}</dd>
-              </div>
+              {canSeeBilling ? (
+                <div>
+                  <dt>Markup for this property</dt>
+                  <dd>{hasMarkup ? formatPercent(property.markupPercentage) : "Uses the client’s standard markup"}</dd>
+                </div>
+              ) : null}
             </dl>
           </Card>
 
@@ -498,7 +506,7 @@ export const PropertyDetailPage: React.FC = () => {
               description="Stock is sent to this property from these storage locations."
               compact
               actions={
-                canManageProperty ? (
+                canEditPropertySetup ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -525,7 +533,7 @@ export const PropertyDetailPage: React.FC = () => {
                 {linkedLocations.map((loc) => (
                   <li key={loc.id}>
                     <span>{loc.name}</span>
-                    {canManageProperty ? (
+                    {canEditPropertySetup ? (
                       <Button
                         type="button"
                         variant="ghost"
@@ -548,7 +556,7 @@ export const PropertyDetailPage: React.FC = () => {
             items={usualItems}
             allSupplyItems={allSupplyItems}
             otherProperties={properties.filter((p) => p.id !== property.id && !p.archivedAt)}
-            canManage={canManageProperty}
+            canManage={canEditPropertySetup}
             onChanged={refreshAll}
           />
 
