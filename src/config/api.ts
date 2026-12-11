@@ -132,7 +132,12 @@ export const apiRequest = async <T>(
       );
     }
 
-    return response.json();
+    const data = await response.json();
+    // Something was saved: let the "Getting started" list re-check what is done.
+    if (method !== "GET" && !endpoint.startsWith("/onboarding")) {
+      window.dispatchEvent(new Event("data-changed"));
+    }
+    return data;
   };
 
   const promise = run();

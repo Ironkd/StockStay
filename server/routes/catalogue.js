@@ -21,6 +21,7 @@ import {
   IntakePlanLimitError,
 } from "../stockIntake.js";
 import { mapStockDomainError } from "../middleware/catalogueAuth.js";
+import { createSupplyItemsBatch, SupplyItemBulkError } from "../supplyItemBulk.js";
 import {
   canCreateResource,
   toPlanLimitResponse,
@@ -319,69 +320,17 @@ app.post("/api/supply-items", authenticateToken, requireCatalogueWrite, async (r
 
 app.post("/api/supply-items/bulk", authenticateToken, requireCatalogueWrite, async (req, res) => {
   try {
-    const input = Array.isArray(req.body?.items) ? req.body.items : null;
-    if (!input || input.length === 0) {
-      return res.status(400).json({ message: "Choose at least one item to add." });
-    }
-    if (input.length > 200) {
-      return res.status(400).json({ message: "You can add at most 200 items at once." });
-    }
-    const teamId = req.currentUser.teamId;
-    const units = await unitOfMeasureOps.findAll();
-    const unitIds = new Set(units.map((u) => u.id));
-    const taken = new Set((await supplyItemOps.findNamesByTeam(teamId)).map((n) => n.toLowerCase()));
-    const toCreate = [];
-    const skipped = [];
-    for (const raw of input) {
-      const name = typeof raw?.name === "string" ? raw.name.trim().replace(/\s+/g, " ") : "";
-      if (!name) {
-        return res.status(400).json({ message: "Every item needs a name." });
-      }
-      if (typeof raw?.baseUnitId !== "string" || !unitIds.has(raw.baseUnitId)) {
-        return res.status(400).json({ message: `Choose how ${name} is counted.` });
-      }
-      if (taken.has(name.toLowerCase())) {
-        skipped.push({ name, reason: "exists" });
-        continue;
-      }
-      taken.add(name.toLowerCase());
-      toCreate.push({ name, category: raw.category, baseUnitId: raw.baseUnitId });
-    }
-    if (toCreate.length > 0) {
-      const ctx = await ensureMembershipContext(req.user.id);
-      if (!ctx?.organization) {
-        return res.status(404).json({ message: "We couldn't find your account." });
-      }
-      const currentCount = await supplyItemOps.countActiveByTeam(teamId);
-      // canCreateResource(count) allows one more; N more fit iff count + N - 1 is allowed.
-      const check = canCreateResource(ctx.organization, "supplyItems", currentCount + toCreate.length - 1);
-      if (!check.allowed) {
-        const remaining = Math.max(0, check.max - currentCount);
-        return res.status(403).json({
-          ...toPlanLimitResponse(
-            { ...check, used: currentCount },
-            remaining === 0
-              ? `You've reached your plan's limit of ${check.max} item types. Upgrade to add more.`
-              : `Your plan has room for ${remaining} more item type${remaining === 1 ? "" : "s"}, but you selected ${toCreate.length}. Deselect some or upgrade your plan.`
-          ),
-          remaining,
-        });
-      }
-      // Reuse existing category spellings (case-insensitive), including within this batch.
-      const spelled = new Map();
-      for (const item of await supplyItemOps.findAllByTeam(teamId, { includeArchived: true })) {
-        if (item.category) spelled.set(item.category.toLowerCase(), item.category);
-      }
-      for (const item of toCreate) {
-        const cat = typeof item.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
-        const key = cat.toLowerCase();
-        if (cat && !spelled.has(key)) spelled.set(key, cat);
-        item.category = cat ? spelled.get(key) : "";
-      }
-    }
-    const created = toCreate.length > 0 ? await supplyItemOps.createMany(teamId, toCreate) : [];
+    const ctx = await ensureMembershipContext(req.user.id);
+    const { created, skipped } = await createSupplyItemsBatch({
+      teamId: req.currentUser.teamId,
+      organization: ctx?.organization,
+      items: req.body?.items,
+    });
     res.status(201).json({ created, skipped });
   } catch (error) {
+    if (error instanceof SupplyItemBulkError) {
+      return res.status(error.status).json(error.body);
+    }
     if (isUniqueConstraintError(error)) {
       return res.status(409).json({ message: "One of these items already exists." });
     }

@@ -137,6 +137,10 @@ model UserMembership {
   maxInventoryItems  Int?
   allowedPages       String? // JSON array
   allowedPropertyIds String? // JSON array
+  /// When this person closed the "Getting started" list for this team (null = still showing).
+  onboardingDismissedAt DateTime?
+  /// When this person finished or skipped the first-property setup wizard for this team.
+  setupWizardDoneAt     DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

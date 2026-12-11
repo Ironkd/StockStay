@@ -1,6 +1,6 @@
 import React from "react";
 import { Client, Property, PropertyFormValues, StockLocation } from "../types";
-import { Button, FormField } from "./ui";
+import { Button, ChoiceGroup, FormField } from "./ui";
 
 type Props = {
   initialValues?: Property;
@@ -52,6 +52,12 @@ export const PropertyForm: React.FC<Props> = ({
                 : [],
         }
   );
+  // Which markup applies: the client's (default) or one set on this property alone.
+  const [markupMode, setMarkupMode] = React.useState<"client" | "own">(
+    initialValues?.markupPercentage != null && String(initialValues.markupPercentage) !== ""
+      ? "own"
+      : "client"
+  );
   const [creatingClient, setCreatingClient] = React.useState(false);
   const [newClientName, setNewClientName] = React.useState("");
   const [newClientEmail, setNewClientEmail] = React.useState("");
@@ -102,8 +108,13 @@ export const PropertyForm: React.FC<Props> = ({
       alert("Property location is required.");
       return;
     }
-    const markupRaw = values.markupPercentage;
+    // "Use the client's markup" sends nothing, so the property follows the client.
+    const markupRaw = markupMode === "own" ? values.markupPercentage : "";
     const markup = markupRaw === "" || markupRaw == null ? null : Number(markupRaw);
+    if (markupMode === "own" && markup == null) {
+      alert("Enter the markup for this property, e.g. 15, or choose to use the client’s markup.");
+      return;
+    }
     if (markup != null && !Number.isFinite(markup)) {
       alert("Enter the markup as a number, e.g. 15.");
       return;
@@ -140,6 +151,7 @@ export const PropertyForm: React.FC<Props> = ({
           stockLocationIds: stockLocations[0] ? [stockLocations[0].id] : [],
         });
         setCreatingClient(false);
+        setMarkupMode("client");
         setNewClientName("");
         setNewClientEmail("");
         setNewClientMarkup("0");
@@ -148,6 +160,17 @@ export const PropertyForm: React.FC<Props> = ({
       setBusy(false);
     }
   };
+
+  /** The markup the client has (live for a client being created), shown so it's clear what applies. */
+  const clientMarkupLabel = (() => {
+    if (creatingClient) {
+      const n = Number(newClientMarkup);
+      return `${Number.isFinite(n) ? n : 0}%`;
+    }
+    const picked = clients.find((c) => c.id === values.clientId);
+    if (!picked) return null;
+    return `${Number(picked.defaultMarkupPercentage ?? 0)}%`;
+  })();
 
   return (
     <form className="inventory-form" onSubmit={handleSubmit}>
@@ -204,22 +227,6 @@ export const PropertyForm: React.FC<Props> = ({
           )}
         </FormField>
 
-        <FormField
-          label="Markup for this property"
-          help="Percentage added to what you paid when billing the client. Leave blank to use the client’s standard markup."
-        >
-          {(inputProps) => (
-            <input
-              {...inputProps}
-              name="markupPercentage"
-              type="number"
-              step="any"
-              value={values.markupPercentage ?? ""}
-              onChange={handleChange}
-              placeholder="Client’s standard markup"
-            />
-          )}
-        </FormField>
       </div>
 
       {creatingClient && (
@@ -248,8 +255,8 @@ export const PropertyForm: React.FC<Props> = ({
             )}
           </FormField>
           <FormField
-            label="Standard markup %"
-            help="Percentage added to what you paid when billing the client."
+            label="Client’s markup (%)"
+            help="Added to what you paid when you bill this client. 0 means you bill at cost. Their properties use it unless you set a different markup for a property."
           >
             {(inputProps) => (
               <input
@@ -263,6 +270,49 @@ export const PropertyForm: React.FC<Props> = ({
           </FormField>
         </div>
       )}
+
+      <fieldset className="property-form-markup">
+        <legend className="property-form-section-title">Markup for this property</legend>
+        <p className="property-form-section-copy">
+          Markup is a percentage added to what you paid when you bill the client for stock sent here.
+        </p>
+        <ChoiceGroup
+          aria-label="Which markup applies to this property"
+          value={markupMode}
+          onChange={(v) => setMarkupMode(v as "client" | "own")}
+          options={[
+            {
+              value: "client",
+              label: clientMarkupLabel
+                ? `Use the client’s markup (${clientMarkupLabel})`
+                : "Use the client’s markup",
+              hint: clientMarkupLabel
+                ? "Recommended. Change it once on the client and every property follows."
+                : "Applies once you choose a billing client above.",
+            },
+            {
+              value: "own",
+              label: "Set a different markup for this property",
+              hint: "Only this property. It replaces the client’s markup here.",
+            },
+          ]}
+        />
+        {markupMode === "own" ? (
+          <FormField label="Markup for this property (%)">
+            {(inputProps) => (
+              <input
+                {...inputProps}
+                name="markupPercentage"
+                type="number"
+                step="any"
+                value={values.markupPercentage ?? ""}
+                onChange={handleChange}
+                placeholder="e.g. 15"
+              />
+            )}
+          </FormField>
+        ) : null}
+      </fieldset>
 
       {!initialValues && stockLocations.length > 0 && (
         <fieldset className="property-form-linked-locations">
