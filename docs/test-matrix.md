@@ -14,7 +14,7 @@ Frontend: `npm test -- --run` from repo root.
 | E1-4 | covered | `e1-access.test.js` VIEWER_READ_ONLY; `AuthContext.test.tsx` |
 | E1-5 | covered | `e1-access.test.js` org teams; `SettingsRoles.test.tsx` (teams hidden for one team, shown for more than one) |
 | E1-6 | covered | `e1-access.test.js` active-team switch |
-| E1-7 | covered | `e1-access.test.js` AdminJS 404 when unset |
+| E1-7 | covered | `e1-access.test.js` AdminJS 404 when unset; `server/tests/unit/adminRoles.test.js` (role dropdown, unknown roles refused) |
 | E1-8 | covered | `e1-access.test.js` verify-email |
 | E1-9 | covered | `e1-access.test.js` PLAN_LIMIT; `tests/unit/planConfig.test.js` |
 | E1-10 | covered | `e1-access.test.js` `/api/contact`; `server/tests/api/feedback-contact.test.js` (plain errors, no false "sent", length cap); `server/tests/unit/supportEmail.test.js` (destination `SUPPORT_EMAIL`, Resend/SMTP, no-provider on a deployed server); `src/services/contactApi.test.ts`; `Layout.test.tsx` (sent / couldn't-send messages) |

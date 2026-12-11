@@ -112,7 +112,7 @@ Full staging/production provisioning (Supabase + Railway + Vercel + Stripe Test)
 
 ## 4. Platform admin (AdminJS)
 
-AdminJS is a **platform support** UI over the Prisma schema — not for normal customers.
+AdminJS is a **platform support** UI over the Prisma schema — not for normal customers. A plain-language guide for non-developers is in **[admin-site.md](admin-site.md)**.
 
 ### Enable
 
@@ -139,6 +139,8 @@ Leave `SUPER_ADMIN_EMAILS` empty (or unset). `GET /admin` returns **404** with a
 ### What you can do
 
 CRUD across core models (User, Organization, Team, UserMembership, Property, Client, Invoice, stock catalogue, ledger, etc.). User password hashes are hidden from the AdminJS edit UI.
+
+`teamRole` on **UserMembership** and **Invitation** is a dropdown of the six roles (`server/roles.js`), and saving any other value is refused: an unknown role means no access, so a typo would lock someone out. Plan, trial and Stripe fields live on **Organization**.
 
 ### Support deletion
 
