@@ -13,7 +13,7 @@ const PRICE_ENV = {
   STRIPE_PRO_ANNUAL_PRICE_ID: "price_pro_y",
   STRIPE_EXTRA_USER_PRICE_ID: "price_extra",
 };
-const MANAGED_ENV = ["APP_ENV", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", ...Object.keys(PRICE_ENV)];
+const MANAGED_ENV = ["APP_ENV", "CORS_ORIGIN", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", ...Object.keys(PRICE_ENV)];
 
 let stripeMock;
 let exitSpy;
@@ -46,7 +46,8 @@ async function loadApp(env) {
   return server.app;
 }
 
-const STAGING = { APP_ENV: "staging", STRIPE_SECRET_KEY: "sk_test_123", STRIPE_WEBHOOK_SECRET: "whsec_1", ...PRICE_ENV };
+// CORS_ORIGIN is required by server.js on staging/production (CI has no server/.env to supply it).
+const STAGING = { APP_ENV: "staging", CORS_ORIGIN: "https://staging.example.com", STRIPE_SECRET_KEY: "sk_test_123", STRIPE_WEBHOOK_SECRET: "whsec_1", ...PRICE_ENV };
 
 beforeEach(async () => {
   await resetDatabase();
@@ -93,7 +94,7 @@ describe("GET /api/billing/config", () => {
   });
 
   it("no Stripe key: billing off", async () => {
-    const app = await loadApp({ APP_ENV: "staging" });
+    const app = await loadApp({ APP_ENV: "staging", CORS_ORIGIN: "https://staging.example.com" });
     const res = await request(app).get("/api/billing/config");
     expect(res.body).toMatchObject({ configured: false, testMode: false });
   });
