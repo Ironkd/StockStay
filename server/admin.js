@@ -3,13 +3,14 @@
  * Gated by SUPER_ADMIN_EMAILS; full Prisma schema CRUD.
  */
 
-import AdminJS from "adminjs";
+import AdminJS, { ValidationError } from "adminjs";
 import AdminJSExpress from "@adminjs/express";
 import { Database, Resource, getModelByName } from "@adminjs/prisma";
 import session from "express-session";
 import ConnectPgSimple from "connect-pg-simple";
 import bcrypt from "bcryptjs";
 import { prisma, userOps } from "./db.js";
+import { ROLES } from "./roles.js";
 
 AdminJS.registerAdapter({ Database, Resource });
 
@@ -46,13 +47,43 @@ export function getSuperAdminEmails() {
   );
 }
 
-function resourceOptions(name) {
+/** The roles a membership or invitation can hold (stored value + the name shown in the app). */
+export const ROLE_CHOICES = Object.entries(ROLES).map(([value, def]) => ({ value, label: def.label }));
+
+/**
+ * Refuse a role the app doesn't know. An unknown role means "no access", so a typo in /admin would
+ * quietly lock someone out. Only checked when the form actually sends a role.
+ */
+export function validateRoleBeforeSave(request) {
+  const role = request?.payload?.teamRole;
+  if (request?.method === "post" && role !== undefined && !ROLES[role]) {
+    throw new ValidationError({
+      teamRole: {
+        message: `Choose one of: ${ROLE_CHOICES.map((c) => c.label).join(", ")}.`,
+      },
+    });
+  }
+  return request;
+}
+
+export function resourceOptions(name) {
   if (name === "User") {
     return {
       properties: {
         password: {
           isVisible: { list: false, filter: false, show: false, edit: false },
         },
+      },
+    };
+  }
+  if (name === "UserMembership" || name === "Invitation") {
+    return {
+      properties: {
+        teamRole: { availableValues: ROLE_CHOICES },
+      },
+      actions: {
+        new: { before: validateRoleBeforeSave },
+        edit: { before: validateRoleBeforeSave },
       },
     };
   }
