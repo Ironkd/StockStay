@@ -193,7 +193,7 @@ describe("BulkReceiveModal", () => {
     await user.click(screen.getByRole("button", { name: "Receive stock" }));
 
     expect(await screen.findByText(/reached your plan's limit of 15 brands & sizes/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+    expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/settings?tab=billing");
   });
 
   it("confirms before discarding typed stock, but not when nothing was typed", async () => {

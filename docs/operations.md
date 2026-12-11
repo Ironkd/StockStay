@@ -60,12 +60,12 @@ Build-time only (`VITE_*`). Redeploy the frontend after changing these.
 | `RESEND_FROM_EMAIL` | No | e.g. `Stock Stay <onboarding@resend.dev>` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | No | Alternative to Resend |
 | `SUPPORT_EMAIL` | No | Where feedback / contact-form messages are delivered. Default `support@stockstay.com` |
-| `STRIPE_SECRET_KEY` | For paid plans | `sk_test_…` staging; `sk_live_…` production only |
-| `STRIPE_WEBHOOK_SECRET` | For paid plans | `whsec_…` from Stripe webhook endpoint |
-| `STRIPE_PRO_PRICE_ID` | For Pro | Stripe Price id |
-| `STRIPE_PRO_ANNUAL_PRICE_ID` | Optional | Annual Pro |
-| `STRIPE_STARTER_PRICE_ID` | For Starter | Stripe Price id |
-| `STRIPE_STARTER_ANNUAL_PRICE_ID` | Optional | Annual Starter |
+| `STRIPE_SECRET_KEY` | For paid plans | `sk_test_…` on staging/local; `sk_live_…` on production only. **Enforced from `APP_ENV`**: a key of the wrong mode makes the server exit at startup (`FATAL: …`) and billing requests return 503. See `environments.md` Step 4 |
+| `STRIPE_WEBHOOK_SECRET` | For paid plans | `whsec_…` from the Stripe webhook endpoint of the same mode |
+| `STRIPE_STARTER_PRICE_ID` | For Starter | Stripe Price id, Starter monthly |
+| `STRIPE_STARTER_ANNUAL_PRICE_ID` | For yearly Starter | Starter yearly. If unset, "Yearly" is not offered for Starter (no fallback to monthly) |
+| `STRIPE_PRO_PRICE_ID` | For Pro | Stripe Price id, Pro monthly |
+| `STRIPE_PRO_ANNUAL_PRICE_ID` | For yearly Pro | Pro yearly. If unset, "Yearly" is not offered for Pro |
 | `STRIPE_EXTRA_USER_PRICE_ID` | Optional | Extra seat add-on |
 | `PLAN_LIMITS_PATH` | No | Absolute path to an alternate plan-limits JSON (default: `server/plan-limits.json`) |
 | `SUPER_ADMIN_EMAILS` | No | Comma-separated User emails allowed into AdminJS. **Empty = `/admin` returns 404** |
@@ -104,7 +104,7 @@ Full staging/production provisioning (Supabase + Railway + Vercel + Stripe Test)
 - [ ] `APP_ENV` set correctly
 - [ ] `CORS_ORIGIN` + `APP_URL` match that env’s frontend
 - [ ] Frontend `VITE_API_BASE_URL` points at **that** env’s API `…/api`
-- [ ] Stripe **test** keys on staging; **live** only on production
+- [ ] Stripe **test** keys on staging; **live** only on production (the server refuses to start otherwise; startup log shows `💳 Stripe: TEST mode` or `LIVE mode`)
 - [ ] Migrations applied (`prisma migrate deploy` via `npm start` or one-off)
 - [ ] `/api/health` shows the expected `appEnv`
 
@@ -173,11 +173,15 @@ Limits for Free / Starter / Pro live in **`server/plan-limits.json`**. The API l
 
 ### Over-limit behavior (BR-20)
 
-Existing data is **kept**. Creates that would exceed the plan return **403** with a structured `PLAN_LIMIT` error; the app shows an over-limit banner. Users upgrade via Settings → Stripe Checkout (after signup — payment is never required to create an account).
+Existing data is **kept**. Creates that would exceed the plan return **403** with a structured `PLAN_LIMIT` error; the app shows an over-limit banner. Users upgrade via Settings → Billing & Plan, where they pick Starter or Pro and Monthly or Yearly before Stripe Checkout (after signup — payment is never required to create an account). Existing subscribers change plan in place from the same screen.
+
+### One source for pricing pages
+
+`server/plan-limits.json` drives enforcement **and** every public page: prices, limits, `trialDays` (free-trial length, also used for the Stripe Checkout trial), `includedInEveryPlan`, and per-plan `highlights`. The customer-facing feature lines are generated from the numbers, so editing a limit or price there updates the Landing page, `/pricing` and the in-app picker after a server restart. Nothing on the front end hardcodes a price.
 
 ### Stripe prices vs JSON prices
 
-Displayed dollar amounts in `plan-limits.json` should match your Stripe Products/Prices. Changing JSON does **not** change Stripe; update Price IDs in env when you change billing amounts in Stripe.
+Displayed dollar amounts in `plan-limits.json` should match your Stripe Products/Prices. Changing JSON does **not** change Stripe; update Price IDs in env when you change billing amounts in Stripe. Test-mode and live-mode prices are different objects with different ids, so staging and production each need their own `STRIPE_*_PRICE_ID` values.
 
 ---
 

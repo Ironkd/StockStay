@@ -327,7 +327,7 @@ export const BulkAddPropertiesModal: React.FC<Props> = ({
               {planLimit ? (
                 <>
                   {" "}
-                  <Link to="/pricing">See plans</Link>
+                  <Link to="/settings?tab=billing">See plans</Link>
                 </>
               ) : null}
             </p>

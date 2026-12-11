@@ -190,7 +190,7 @@ export const CommonItemsModal: React.FC<Props> = ({ units, existingItems, onClos
 
         {Number.isFinite(remaining) && atCap ? (
           <p className="form-banner stock-form-warning">
-            {capMessage} You’ve picked as many as fit. <Link to="/pricing">Upgrade</Link> to add
+            {capMessage} You’ve picked as many as fit. <Link to="/settings?tab=billing">Upgrade</Link> to add
             more.
           </p>
         ) : null}

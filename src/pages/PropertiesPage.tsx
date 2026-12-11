@@ -205,7 +205,7 @@ export const PropertiesPage: React.FC = () => {
           <Button
             onClick={() => {
               setShowUpgradeModal(false);
-              navigate("/settings");
+              navigate("/settings?tab=billing");
             }}
           >
             Upgrade your plan

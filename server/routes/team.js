@@ -20,6 +20,7 @@ import {
   normalizeRole,
 } from "../roles.js";
 import { CURRENCIES, UNIT_SYSTEMS, normalizeCurrency, normalizeUnitSystem } from "../regionalSettings.js";
+import { hasActiveSubscription } from "../billing.js";
 import {
   startProTrial,
   startStarterTrial,
@@ -27,6 +28,7 @@ import {
   getPlanLimits,
   getEffectiveMaxUsers,
   getTrialStatus,
+  getTrialDays,
   toPlanLimitResponse,
   canCreateResource,
 } from "../trialManager.js";
@@ -256,6 +258,7 @@ app.get("/api/team", authenticateToken, async (req, res) => {
         trialEndsAt: org.trialEndsAt,
         trialStatus,
         billingPortalAvailable: Boolean(org.stripeCustomerId),
+        hasSubscription: hasActiveSubscription(org),
         invoiceLogoUrl: org.invoiceLogoUrl ?? null,
         invoiceStyle,
         billingTimezone: team.billingTimezone || "America/Toronto",
@@ -768,7 +771,7 @@ app.post("/api/team/start-trial", authenticateToken, async (req, res) => {
     const trialStatus = getTrialStatus(updatedOrg);
 
     res.json({
-      message: `14-day ${plan === "starter" ? "Starter" : "Pro"} trial started successfully!`,
+      message: `${getTrialDays()}-day ${plan === "starter" ? "Starter" : "Pro"} trial started successfully!`,
       trial: trialStatus,
       team: {
         plan: updatedOrg.plan,

@@ -1,26 +1,27 @@
 /**
  * Trial Management Module
- * Handles free trial logic for Pro plan (14 days) at Organization level
+ * Handles free trial logic (length from plan-limits.json `trialDays`) at Organization level
  */
 
 import { prisma } from "./db.js";
 import {
   getPlanLimits,
   getResourceMax,
+  getTrialDays,
   isWithinLimit,
   planLimitErrorBody,
 } from "./planConfig.js";
 
-export { getPlanLimits, getAllPlans, planLimitErrorBody } from "./planConfig.js";
+export { getPlanLimits, getAllPlans, getTrialDays, planLimitErrorBody } from "./planConfig.js";
 
 /**
- * Start a 14-day Pro trial for an organization
+ * Start a free Pro trial (plan-limits.json `trialDays`) for an organization
  * @param {string} organizationId
  * @returns {Promise<Object>} Updated organization
  */
 export async function startProTrial(organizationId) {
   const trialEndsAt = new Date();
-  trialEndsAt.setDate(trialEndsAt.getDate() + 14);
+  trialEndsAt.setDate(trialEndsAt.getDate() + getTrialDays());
   const limits = getPlanLimits("pro");
 
   return await prisma.organization.update({
@@ -36,13 +37,13 @@ export async function startProTrial(organizationId) {
 }
 
 /**
- * Start a 14-day Starter trial for an organization
+ * Start a free Starter trial (plan-limits.json `trialDays`) for an organization
  * @param {string} organizationId
  * @returns {Promise<Object>} Updated organization
  */
 export async function startStarterTrial(organizationId) {
   const trialEndsAt = new Date();
-  trialEndsAt.setDate(trialEndsAt.getDate() + 14);
+  trialEndsAt.setDate(trialEndsAt.getDate() + getTrialDays());
   const limits = getPlanLimits("starter");
 
   return await prisma.organization.update({

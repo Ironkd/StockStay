@@ -154,6 +154,8 @@ export type TeamInfo = {
   /** From server getTrialStatus(): an object, not a string. */
   trialStatus?: TeamTrialStatus;
   billingPortalAvailable: boolean;
+  /** True when a Stripe subscription is live: plan changes happen in place, not via a new Checkout. */
+  hasSubscription?: boolean;
   invoiceLogoUrl?: string | null;
   invoiceStyle?: InvoiceStyle | null;
   /** IANA timezone for billing period boundaries */
@@ -207,11 +209,29 @@ export type PlanTierLimits = {
 export type PlansConfig = {
   currency: string;
   extraUserPrice: number;
+  /** Free-trial length in days (same number the server grants at checkout). */
+  trialDays?: number;
+  /** Things every plan includes (plan-limits.json `includedInEveryPlan`). */
+  includedInEveryPlan?: string[];
   plans: {
     free: PlanTierLimits;
     starter: PlanTierLimits;
     pro: PlanTierLimits;
   };
+};
+
+/** Public, secret-free billing facts from GET /api/billing/config. */
+export type BillingConfig = {
+  /** At least one plan has a Stripe price and the key mode matches the environment. */
+  configured: boolean;
+  /** Stripe is in TEST mode (staging / local): show the test-card hint. */
+  testMode: boolean;
+  trialDays: number;
+  prices: {
+    starter: { monthly: boolean; annual: boolean };
+    pro: { monthly: boolean; annual: boolean };
+  };
+  extraUsers: boolean;
 };
 
 export type TeamMemberInfo = {

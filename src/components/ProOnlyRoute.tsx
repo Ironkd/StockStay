@@ -29,7 +29,8 @@ export const ProOnlyRoute: React.FC<{ children: React.ReactNode }> = ({
   }
 
   if (effectivePlan !== "pro") {
-    return <Navigate to="/dashboard?upgrade=shopping-list" replace />;
+    // The Shopping list is on the Pro plan: send the owner to the plan picker with Pro highlighted.
+    return <Navigate to="/settings?tab=billing&plan=pro" replace />;
   }
 
   return <>{children}</>;
