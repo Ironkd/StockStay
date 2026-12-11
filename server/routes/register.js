@@ -10,6 +10,7 @@ import { registerBillingRoutes } from "./billing.js";
 import { registerClientRoutes } from "./clients.js";
 import { registerInvoiceRoutes } from "./invoices.js";
 import { registerTeamRoutes } from "./team.js";
+import { registerOnboardingRoutes } from "./onboarding.js";
 
 /**
  * @param {import("express").Express} app
@@ -24,4 +25,5 @@ export function registerAllRoutes(app, deps) {
   registerClientRoutes(app, deps);
   registerInvoiceRoutes(app, deps);
   registerTeamRoutes(app, deps);
+  registerOnboardingRoutes(app, deps);
 }

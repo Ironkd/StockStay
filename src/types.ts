@@ -653,3 +653,39 @@ export type TransferResult = {
   returns?: Replenishment[];
   replenish: Replenishment;
 };
+
+/** One line of the "Getting started" list (see GET /api/onboarding). */
+export type OnboardingStep = {
+  id: "property" | "items" | "receive" | "client" | "send";
+  label: string;
+  hint: string;
+  /** Where to go to do it. */
+  to: string;
+  done: boolean;
+};
+
+export type OnboardingState = {
+  /** Only the steps this person's role can do. */
+  steps: OnboardingStep[];
+  doneCount: number;
+  allDone: boolean;
+  /** This person closed the list. */
+  dismissed: boolean;
+  /** Offer the first-property setup wizard (owner of a new, empty team). */
+  showWizard: boolean;
+};
+
+export type SetupWizardInput = {
+  propertyName: string;
+  client?: { name: string; email: string; defaultMarkupPercentage: number } | null;
+  items: Array<{ name: string; category: string; baseUnitId: string }>;
+};
+
+export type SetupWizardResult = {
+  property: Property;
+  client: Client | null;
+  reusedProperty: boolean;
+  itemsCreated: number;
+  itemsAlreadyThere: number;
+  itemsLinked: number;
+};

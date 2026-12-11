@@ -198,13 +198,6 @@ export const HomePage: React.FC = () => {
     };
   }, [lowStock, visibleUnbilledLines, skus, visibleInvoices, visibleProperties]);
 
-  const showOnboarding =
-    statsLoaded &&
-    propertiesLoaded &&
-    !propertiesError &&
-    !stats.hasStockOnHand &&
-    stats.propertyCount === 0;
-
   if ((!statsLoaded && !statsError) || !propertiesLoaded || invoicesLoading) {
     return (
       <div className="home-page">
@@ -243,26 +236,6 @@ export const HomePage: React.FC = () => {
           primaryLabel="Retry properties"
           onPrimary={() => void refreshProperties()}
         />
-      )}
-
-      {showOnboarding && (
-        <section className="onboarding-checklist" aria-label="Getting started">
-          <h3>Get started</h3>
-          <ol>
-            <li>
-              <Link to="/properties">Add property</Link>
-            </li>
-            <li>
-              <Link to="/stock">Add storage location</Link>
-            </li>
-            <li>
-              <Link to="/stock?receive=1">Receive stock</Link>
-            </li>
-            <li>
-              <Link to="/clients">Add client</Link>
-            </li>
-          </ol>
-        </section>
       )}
 
       {statsError ? (

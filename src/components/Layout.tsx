@@ -5,6 +5,9 @@ import { teamApi } from "../services/teamApi";
 import { sendContactMessage, CONTACT_SENT_MESSAGE } from "../services/contactApi";
 import { track } from "../lib/analytics";
 import { OverLimitBanner } from "./OverLimitBanner";
+import { GettingStartedBanner } from "./onboarding/GettingStartedBanner";
+import { SetupWizard } from "./onboarding/SetupWizard";
+import { useOnboarding } from "../hooks/useOnboarding";
 import { Icon, type IconName } from "./ui/Icon";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
@@ -38,10 +41,24 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({
   const [feedbackResult, setFeedbackResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [wizardHidden, setWizardHidden] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
   const memberships = user?.memberships ?? [];
   const activeTeamId = user?.activeTeamId || user?.teamId || "";
+  const onboarding = useOnboarding(user?.id, activeTeamId);
+  const showWizardNow = Boolean(onboarding.state?.showWizard);
+
+  // Once the wizard has opened it stays until the person closes it (so its "You're set up" screen
+  // isn't pulled away by a refresh). A new team starts fresh.
+  useEffect(() => {
+    if (showWizardNow && !wizardHidden) setWizardOpen(true);
+  }, [showWizardNow, wizardHidden]);
+  useEffect(() => {
+    setWizardHidden(false);
+    setWizardOpen(false);
+  }, [activeTeamId]);
   const canSeeSettings =
     !!user &&
     (user.teamRole === "owner" ||
@@ -277,6 +294,21 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({
       </nav>
 
       {user && <OverLimitBanner teamKey={activeTeamId} />}
+      {user && <GettingStartedBanner state={onboarding.state} onDismiss={onboarding.dismiss} />}
+      {user && wizardOpen && !wizardHidden ? (
+        <SetupWizard
+          key={activeTeamId}
+          onLater={() => {
+            setWizardHidden(true);
+            setWizardOpen(false);
+          }}
+          onFinished={() => {
+            setWizardHidden(true);
+            setWizardOpen(false);
+            void onboarding.closeWizard();
+          }}
+        />
+      ) : null}
 
       <main>{children}</main>
 

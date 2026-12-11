@@ -89,3 +89,34 @@ export const COMMON_SUPPLY_ITEMS: CommonSupplyItem[] = [
   { name: "Air filters", category: "Maintenance & safety", unit: "ea" },
   { name: "Plasters", category: "Maintenance & safety", unit: "ea" },
 ];
+
+/**
+ * What the setup wizard ticks for a new account, most essential first. The first ten matter most:
+ * the Free plan has room for ten item types, so those are what a Free account gets by default.
+ * Every name must be in COMMON_SUPPLY_ITEMS (a test checks).
+ */
+export const STARTER_DEFAULT_NAMES: string[] = [
+  "Toilet paper",
+  "Paper towels",
+  "Trash bags",
+  "Hand soap",
+  "Dish soap",
+  "Shampoo",
+  "Conditioner",
+  "Body wash",
+  "Laundry detergent",
+  "All-purpose cleaner",
+  "Dishwasher tablets",
+  "Bathroom cleaner",
+  "Sponges",
+  "Tissues",
+  "Coffee pods",
+  "Tea bags",
+  "Toilet bowl cleaner",
+  "Glass cleaner",
+];
+
+/** The wizard's starting selection, cut to how many item types the plan has room for. */
+export function defaultStarterSelection(room: number): string[] {
+  return STARTER_DEFAULT_NAMES.slice(0, Math.max(0, Math.min(room, STARTER_DEFAULT_NAMES.length)));
+}

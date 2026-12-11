@@ -19,6 +19,7 @@ Frontend: `npm test -- --run` from repo root.
 | E1-9 | covered | `e1-access.test.js` PLAN_LIMIT; `tests/unit/planConfig.test.js` |
 | E1-10 | covered | `e1-access.test.js` `/api/contact`; `server/tests/api/feedback-contact.test.js` (plain errors, no false "sent", length cap); `server/tests/unit/supportEmail.test.js` (destination `SUPPORT_EMAIL`, Resend/SMTP, no-provider on a deployed server); `src/services/contactApi.test.ts`; `Layout.test.tsx` (sent / couldn't-send messages) |
 | E1-11 | covered | `roles.test.js` (money stripped from SKU, stock, transaction, replenishment and property responses; unbilled lines 403); `StockFlowWording.test.tsx` and `HomePage.test.tsx` (Housekeeper sees no prices, est. charge or invoicing) |
+| E1-12 | covered | `server/tests/api/onboarding.test.js` (steps tick from real data, per-role steps, wizard only for the owner, per-person per-team dismissal, setup creates property/client/items/usual items, second run adds no duplicates, Free plan 10-item cap all-or-nothing, property limit, bad input, role refusals); `server/tests/unit/onboarding.test.js`; `src/components/onboarding/SetupWizard.test.tsx`, `GettingStartedBanner.test.tsx`, `OnboardingInLayout.test.tsx` (shows on every tab, invited Housekeeper sees only their step and no wizard, already-complete list closes quietly, Dismiss remembered); `src/config/api.test.ts` (`data-changed` after saves); `src/data/commonSupplyItems.test.ts` (starter defaults cut to plan room). The old Home "Get started" block was removed (`HomePage.test.tsx`) |
 | E2-1 | covered | `e2-catalogue.test.js` |
 | E2-2 | covered | `e2-catalogue.test.js` |
 | E2-3 | covered | `e2-catalogue.test.js` |
@@ -39,7 +40,7 @@ Frontend: `npm test -- --run` from repo root.
 | E3-4 | n/a-removed | asserted removed in `e3-e5-stock-flow.test.js` |
 | E3-5 | covered | low-stock E2-12 / E7-3; Home **Running low** and **Waiting to be invoiced**: `src/pages/HomePage.test.tsx` (incl. React StrictMode regression), `src/utils/homeSummary.test.ts` |
 | E3-6 | covered | `e3-e5-stock-flow.test.js` transfer |
-| E3-7 | covered | `e3-e5-stock-flow.test.js` markup |
+| E3-7 | covered | `e3-e5-stock-flow.test.js` markup; `src/components/PropertyForm.test.tsx` (default "Use the client's markup" with live %, own markup only when chosen, new-client markup, edit opens on own) |
 | E3-8 | covered | `src/pages/PropertyDetailPage.test.tsx` (Overview vs Settings, URL state, permissions, plain quantities) |
 | E3-9 | covered | `server/tests/api/properties-bulk.test.js` (all-or-nothing, row errors, duplicates, plan limit, owner-only); `BulkAddPropertiesModal.test.tsx`; `PropertiesPage.test.tsx` |
 | E3-10 | covered | `properties-bulk.test.js` (`/supply-items/bulk`); `BulkStockedItemsModal.test.tsx` |
