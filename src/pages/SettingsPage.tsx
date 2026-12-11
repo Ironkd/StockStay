@@ -20,6 +20,15 @@ import { teamApi } from "../services/teamApi";
 import { propertiesApi } from "../services/propertiesApi";
 import { AddressAutocomplete } from "../components/AddressAutocomplete";
 import { track } from "../lib/analytics";
+import { usePermissions } from "../hooks/usePermissions";
+import {
+  ROLE_OPTIONS,
+  isAssignableRole,
+  roleDescription,
+  roleLabel,
+  roleUsesPropertyLimit,
+  type AssignableRole,
+} from "../utils/roles";
 import {
   CURRENCY_OPTIONS,
   UNIT_SYSTEM_OPTIONS,
@@ -30,16 +39,6 @@ import {
 } from "../utils/regional";
 import type { TeamData, TeamMemberInfo, TeamInvitationInfo } from "../types";
 import type { Property } from "../types";
-
-const PAGE_KEYS = [
-  { key: "home", label: "Home" },
-  { key: "inventory", label: "Stock and Properties" },
-  { key: "shopping-list", label: "Shopping List" },
-  { key: "clients", label: "Clients" },
-  { key: "invoices", label: "Billing" },
-  { key: "reports", label: "Reports" },
-  { key: "settings", label: "Settings" },
-] as const;
 
 const BILLING_TIMEZONES = [
   { value: "America/Toronto", label: "Eastern Time (Toronto)" },
@@ -56,10 +55,9 @@ const BILLING_TIMEZONES = [
 ] as const;
 
 type AccessFormState = {
-  teamRole: "member" | "viewer";
-  allowedPages: string[];
+  /** Empty until a role is chosen, so nobody is given access by accident. */
+  teamRole: AssignableRole | "";
   allowedPropertyIds: string[];
-  maxInventoryItems: string;
 };
 
 type SettingsTab = "profile" | "organization" | "billing" | "client-facing" | "support";
@@ -70,33 +68,29 @@ type TransferOption = {
 };
 
 const emptyAccessForm: AccessFormState = {
-  teamRole: "member",
-  allowedPages: [],
+  teamRole: "",
   allowedPropertyIds: [],
-  maxInventoryItems: "",
 };
 
-function toAllowedPages(arr: string[]): string[] | null {
-  if (arr.length === 0) return null;
-  return arr;
-}
-
+/** Empty means "all properties", which the server stores as no limit. */
 function toAllowedPropertyIds(arr: string[]): string[] | null {
   if (arr.length === 0) return null;
   return arr;
 }
 
-function toMaxInventoryItems(s: string): number | null {
-  const n = parseInt(s, 10);
-  if (s.trim() === "" || isNaN(n)) return null;
-  return n;
-}
-
 function roleTone(role: string) {
   if (role === "owner") return "info" as const;
-  if (role === "viewer") return "warning" as const;
+  if (role === "viewer" || role === "housekeeper") return "warning" as const;
   return "neutral" as const;
 }
+
+/** The role to show in the edit form; older "member" rows are Property Managers. */
+function editableRole(role: string | null | undefined): AssignableRole | "" {
+  const key = role === "member" ? "property_manager" : role;
+  return isAssignableRole(key) ? key : "";
+}
+
+const MULTI_TEAM_ENABLED = import.meta.env.VITE_ENABLE_MULTI_TEAM === "true";
 
 function invitationTone(status: string) {
   if (status === "pending") return "warning" as const;
@@ -174,6 +168,7 @@ export const SettingsPage: React.FC = () => {
   const [editingInvitation, setEditingInvitation] = useState<TeamInvitationInfo | null>(null);
   const [editAccess, setEditAccess] = useState<AccessFormState>(emptyAccessForm);
   const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const [billingLoading, setBillingLoading] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
@@ -218,9 +213,12 @@ export const SettingsPage: React.FC = () => {
   const [supportSending, setSupportSending] = useState(false);
   const [supportResult, setSupportResult] = useState<{ ok: boolean; message: string } | null>(null);
 
+  const { canManageMembers } = usePermissions();
   const isTeamOwner = user?.teamRole === "owner";
   const isOrgOwner = Boolean(user?.isOrgOwner || teamData?.team?.isOrgOwner);
   const isOwner = isTeamOwner;
+  // Teams stay out of sight until someone actually has more than one (or it's switched on for everyone).
+  const showTeams = MULTI_TEAM_ENABLED || (user?.memberships?.length ?? 0) > 1;
 
   useEffect(() => {
     if (user) {
@@ -287,7 +285,7 @@ export const SettingsPage: React.FC = () => {
   }, [teamData, user]);
 
   useEffect(() => {
-    if (!isOwner) return;
+    if (!canManageMembers) return;
     let cancelled = false;
     propertiesApi.getAll().then((list) => {
       if (!cancelled) setProperties(list);
@@ -295,7 +293,7 @@ export const SettingsPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isOwner]);
+  }, [canManageMembers]);
 
   useEffect(() => {
     if (!teamData?.team || !showOrgEditModal) return;
@@ -414,7 +412,7 @@ export const SettingsPage: React.FC = () => {
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail.trim()) return;
+    if (!inviteEmail.trim() || !inviteAccess.teamRole) return;
     setInviteSubmitting(true);
     setInviteError(null);
     setLastInviteLink(null);
@@ -422,9 +420,9 @@ export const SettingsPage: React.FC = () => {
       const inv = await teamApi.createInvitation({
         email: inviteEmail.trim(),
         teamRole: inviteAccess.teamRole,
-        allowedPages: toAllowedPages(inviteAccess.allowedPages),
-        allowedPropertyIds: toAllowedPropertyIds(inviteAccess.allowedPropertyIds),
-        maxInventoryItems: toMaxInventoryItems(inviteAccess.maxInventoryItems),
+        allowedPropertyIds: roleUsesPropertyLimit(inviteAccess.teamRole)
+          ? toAllowedPropertyIds(inviteAccess.allowedPropertyIds)
+          : null,
       });
       const base = window.location.origin;
       const link = `${base}/accept-invite?token=${inv.token}`;
@@ -565,34 +563,38 @@ export const SettingsPage: React.FC = () => {
   const openEditMember = (member: TeamMemberInfo) => {
     setEditingMember(member);
     setEditingInvitation(null);
+    setEditError(null);
     setEditAccess({
-      teamRole: (member.teamRole === "viewer" ? "viewer" : "member") as "member" | "viewer",
-      allowedPages: member.allowedPages ?? [],
+      teamRole: editableRole(member.teamRole),
       allowedPropertyIds: member.allowedPropertyIds ?? [],
-      maxInventoryItems: member.maxInventoryItems != null ? String(member.maxInventoryItems) : "",
     });
   };
 
   const openEditInvitation = (invitation: TeamInvitationInfo) => {
     setEditingInvitation(invitation);
     setEditingMember(null);
+    setEditError(null);
     setEditAccess({
-      teamRole: (invitation.teamRole === "viewer" ? "viewer" : "member") as "member" | "viewer",
-      allowedPages: invitation.allowedPages ?? [],
+      teamRole: editableRole(invitation.teamRole),
       allowedPropertyIds: invitation.allowedPropertyIds ?? [],
-      maxInventoryItems: invitation.maxInventoryItems != null ? String(invitation.maxInventoryItems) : "",
     });
   };
 
   const handleSaveEdit = async () => {
+    if (!editAccess.teamRole) {
+      setEditError("Choose a role.");
+      return;
+    }
+    const limit = roleUsesPropertyLimit(editAccess.teamRole)
+      ? toAllowedPropertyIds(editAccess.allowedPropertyIds)
+      : null;
+    setEditError(null);
     if (editingMember) {
       setEditSaving(true);
       try {
         const updated = await teamApi.updateMember(editingMember.id, {
           teamRole: editAccess.teamRole,
-          allowedPages: toAllowedPages(editAccess.allowedPages),
-          allowedPropertyIds: toAllowedPropertyIds(editAccess.allowedPropertyIds),
-          maxInventoryItems: toMaxInventoryItems(editAccess.maxInventoryItems),
+          allowedPropertyIds: limit ?? [],
         });
         setTeamData((prev) =>
           prev
@@ -606,7 +608,7 @@ export const SettingsPage: React.FC = () => {
         );
         setEditingMember(null);
       } catch (err) {
-        console.error(err);
+        setEditError(err instanceof Error ? err.message : "Couldn’t save the change. Please try again.");
       } finally {
         setEditSaving(false);
       }
@@ -615,9 +617,7 @@ export const SettingsPage: React.FC = () => {
       try {
         const updated = await teamApi.updateInvitation(editingInvitation.id, {
           teamRole: editAccess.teamRole,
-          allowedPages: toAllowedPages(editAccess.allowedPages),
-          allowedPropertyIds: toAllowedPropertyIds(editAccess.allowedPropertyIds),
-          maxInventoryItems: toMaxInventoryItems(editAccess.maxInventoryItems),
+          allowedPropertyIds: limit ?? [],
         });
         setTeamData((prev) =>
           prev
@@ -631,7 +631,7 @@ export const SettingsPage: React.FC = () => {
         );
         setEditingInvitation(null);
       } catch (err) {
-        console.error(err);
+        setEditError(err instanceof Error ? err.message : "Couldn’t save the change. Please try again.");
       } finally {
         setEditSaving(false);
       }
@@ -748,13 +748,6 @@ export const SettingsPage: React.FC = () => {
     access: AccessFormState,
     setAccess: React.Dispatch<React.SetStateAction<AccessFormState>>
   ) => {
-    const availablePageOptions = PAGE_KEYS
-      .filter(({ key }) => !access.allowedPages.includes(key))
-      .map(({ key, label }) => ({ key, label }));
-    const selectedPageOptions = access.allowedPages.map((key) => ({
-      key,
-      label: PAGE_KEYS.find((page) => page.key === key)?.label ?? key,
-    }));
     const availablePropertyOptions = properties
       .filter((property) => !access.allowedPropertyIds.includes(property.id))
       .map((property) => ({ key: property.id, label: property.name }));
@@ -770,61 +763,39 @@ export const SettingsPage: React.FC = () => {
         <FormField
           label="Role"
           required
-          help="Member: can add and change stock. Viewer: can look but not change anything."
+          help={access.teamRole ? roleDescription(access.teamRole) : "Pick what this person does. You can change it later."}
         >
           {({ id, "aria-describedby": describedBy }) => (
             <select
               id={id}
               aria-describedby={describedBy}
+              required
               value={access.teamRole}
               onChange={(e) =>
                 setAccess((current) => ({
                   ...current,
-                  teamRole: e.target.value as "member" | "viewer",
+                  teamRole: e.target.value as AssignableRole | "",
                 }))
               }
             >
-              <option value="member">Member</option>
-              <option value="viewer">Viewer</option>
+              <option value="" disabled>
+                Choose a role…
+              </option>
+              {ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           )}
         </FormField>
 
-        <div className="settings-access-group">
-          <p className="field-label">Pages this person can open</p>
-          <p className="stock-form-note">Add pages to limit access. Leave the second list empty to allow every page.</p>
-          <div className="settings-access-grid">
-            <AccessSelectionColumn
-              title="Available"
-              items={availablePageOptions}
-              emptyLabel="All selected"
-              mode="add"
-              onSelect={(key) =>
-                setAccess((current) => ({
-                  ...current,
-                  allowedPages: [...current.allowedPages, key],
-                }))
-              }
-            />
-            <AccessSelectionColumn
-              title="Selected"
-              items={selectedPageOptions}
-              emptyLabel="None (full access)"
-              mode="remove"
-              onSelect={(key) =>
-                setAccess((current) => ({
-                  ...current,
-                  allowedPages: current.allowedPages.filter((pageKey) => pageKey !== key),
-                }))
-              }
-            />
-          </div>
-        </div>
-
-        {properties.length > 0 ? (
+        {properties.length > 0 && roleUsesPropertyLimit(access.teamRole) ? (
           <div className="settings-access-group">
-            <p className="field-label">Properties this person can see</p>
-            <p className="stock-form-note">Add properties to limit access. Leave the second list empty to allow all properties.</p>
+            <p className="field-label">Only some properties?</p>
+            <p className="stock-form-note">
+              Leave the second list empty to allow all properties, or add the ones this person works at.
+            </p>
             <div className="settings-access-grid">
               <AccessSelectionColumn
                 title="Available"
@@ -853,25 +824,6 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
         ) : null}
-
-        <FormField label="Most items this person can add (optional)">
-          {({ id, "aria-describedby": describedBy }) => (
-            <input
-              id={id}
-              aria-describedby={describedBy}
-              type="number"
-              min={0}
-              value={access.maxInventoryItems}
-              onChange={(e) =>
-                setAccess((current) => ({
-                  ...current,
-                  maxInventoryItems: e.target.value,
-                }))
-              }
-              placeholder="No limit"
-            />
-          )}
-        </FormField>
       </>
     );
   };
@@ -1045,7 +997,7 @@ export const SettingsPage: React.FC = () => {
 
         {activeTab === "organization" ? (
           team ? (
-            orgPanel === "overview" ? (
+            (showTeams ? orgPanel : "team") === "overview" ? (
               <>
                 <Card>
                   <SectionHeader
@@ -1091,7 +1043,7 @@ export const SettingsPage: React.FC = () => {
                               {typeof organizationTeam.memberCount === "number"
                                 ? `${organizationTeam.memberCount} member${organizationTeam.memberCount === 1 ? "" : "s"}`
                                 : ""}
-                              {organizationTeam.myTeamRole ? ` · ${organizationTeam.myTeamRole}` : ""}
+                              {organizationTeam.myTeamRole ? ` · ${roleLabel(organizationTeam.myTeamRole)}` : ""}
                               {organizationTeam.isMember === false ? " · not a member" : ""}
                             </span>
                             <span className="settings-team-button-link">
@@ -1166,10 +1118,12 @@ export const SettingsPage: React.FC = () => {
                     description={teamData?.organization?.name ?? team.organizationName}
                     compact
                     actions={
-                      <Button type="button" variant="secondary" onClick={() => setOrgPanel("overview")}>
-                        <Icon name="back" size={16} />
-                        <span>Back</span>
-                      </Button>
+                      showTeams ? (
+                        <Button type="button" variant="secondary" onClick={() => setOrgPanel("overview")}>
+                          <Icon name="back" size={16} />
+                          <span>Back</span>
+                        </Button>
+                      ) : undefined
                     }
                   />
                   <div className="settings-detail-stack">
@@ -1340,7 +1294,7 @@ export const SettingsPage: React.FC = () => {
                     title="Team members"
                     compact
                     actions={
-                      isOwner ? (
+                      canManageMembers ? (
                         <Button type="button" onClick={openInviteModal}>
                           <Icon name="add" size={16} />
                           <span>Invite member</span>
@@ -1352,8 +1306,8 @@ export const SettingsPage: React.FC = () => {
                   {members.length === 0 && invitations.length === 0 ? (
                     <EmptyState
                       title="No members or invitations"
-                      primaryLabel={isOwner ? "Invite member" : undefined}
-                      onPrimary={isOwner ? openInviteModal : undefined}
+                      primaryLabel={canManageMembers ? "Invite someone" : undefined}
+                      onPrimary={canManageMembers ? openInviteModal : undefined}
                     />
                   ) : (
                     <div className="settings-list-stack">
@@ -1368,11 +1322,11 @@ export const SettingsPage: React.FC = () => {
                                   {member.id === user?.id ? <span className="settings-member-you">(you)</span> : null}
                                 </p>
                                 <div className="settings-member-badges">
-                                  <Badge tone={roleTone(member.teamRole)}>{member.teamRole}</Badge>
+                                  <Badge tone={roleTone(member.teamRole)}>{roleLabel(member.teamRole)}</Badge>
                                   <Badge tone="success">Accepted</Badge>
                                 </div>
                               </div>
-                              {isOwner && member.id !== user?.id ? (
+                              {canManageMembers && member.teamRole !== "owner" && member.id !== user?.id ? (
                                 <div className="settings-actions">
                                   <Button type="button" variant="secondary" onClick={() => openEditMember(member)}>
                                     Edit
@@ -1398,11 +1352,11 @@ export const SettingsPage: React.FC = () => {
                                 <div className="settings-member-copy">
                                   <p className="settings-member-name">{invitation.email}</p>
                                   <div className="settings-member-badges">
-                                    <Badge tone={roleTone(invitation.teamRole)}>{invitation.teamRole}</Badge>
+                                    <Badge tone={roleTone(invitation.teamRole)}>{roleLabel(invitation.teamRole)}</Badge>
                                     <Badge tone={invitationTone(invitation.status)}>{invitation.status}</Badge>
                                   </div>
                                 </div>
-                                {isOwner && invitation.status === "pending" ? (
+                                {canManageMembers && invitation.status === "pending" ? (
                                   <div className="settings-actions">
                                     <Button
                                       type="button"
@@ -1970,13 +1924,14 @@ export const SettingsPage: React.FC = () => {
       <Modal
         open={Boolean(editingMember || editingInvitation)}
         onClose={closeEditAccessModal}
-        title={editingMember ? "Edit member access" : "Edit invitation access"}
+        title={editingMember ? "Edit role" : "Edit invitation role"}
         maxWidth="520px"
       >
         {editingMember ? (
           <p className="modal-intro">{editingMember.email ?? editingMember.name ?? "Member"}</p>
         ) : null}
         {editingInvitation ? <p className="modal-intro">{editingInvitation.email}</p> : null}
+        {editError ? <p className="form-banner error">{editError}</p> : null}
         <div className="stacked-form">
           {renderAccessForm(editAccess, setEditAccess)}
         </div>

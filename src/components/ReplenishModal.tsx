@@ -10,6 +10,7 @@ import { Button, FormField, Icon } from "./ui";
 import { QuantityField } from "./stock/QuantityField";
 import { useSupplyItemUnits } from "../hooks/useSupplyItemUnits";
 import { formatQty } from "../utils/format";
+import { usePermissions } from "../hooks/usePermissions";
 import { packLabel, unitWord } from "../utils/units";
 
 type LineDraft = {
@@ -49,6 +50,7 @@ export const ReplenishModal: React.FC<Props> = ({
   onClose,
   onSuccess,
 }) => {
+  const { canSeeMoney } = usePermissions();
   const [propertyId, setPropertyId] = useState(initialPropertyId || "");
   const [stockLocationId, setStockLocationId] = useState("");
   const [locations, setLocations] = useState<StockLocation[]>(stockLocationsProp || []);
@@ -287,7 +289,7 @@ export const ReplenishModal: React.FC<Props> = ({
           </FormField>
         </div>
 
-        {selectedProperty && (
+        {selectedProperty && canSeeMoney && (
           <p className="stock-form-note">
             Markup: {markupInfo.label}
             {billingClient ? ` · Client ${billingClient.name}` : ""}
@@ -398,14 +400,18 @@ export const ReplenishModal: React.FC<Props> = ({
                     {onHand != null
                       ? ` · ${formatQty(onHand * packSize, 2)} ${unitWord(unitCodeOf(sku.supplyItemId), onHand * packSize)} in stock`
                       : ""}
-                    {" · "}
-                    {sku.unitRate == null && sku.stockOnHand?.lastUnitRate == null ? (
-                      <span className="stock-no-price">
-                        No price yet. Receive stock with a price before billing this item.
-                      </span>
-                    ) : (
-                      <>Est. charge {formatMoney(lineBill)} (your cost plus markup)</>
-                    )}
+                    {canSeeMoney ? (
+                      <>
+                        {" · "}
+                        {sku.unitRate == null && sku.stockOnHand?.lastUnitRate == null ? (
+                          <span className="stock-no-price">
+                            No price yet. Receive stock with a price before billing this item.
+                          </span>
+                        ) : (
+                          <>Est. charge {formatMoney(lineBill)} (your cost plus markup)</>
+                        )}
+                      </>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -413,9 +419,11 @@ export const ReplenishModal: React.FC<Props> = ({
           })}
         </div>
 
-        <p className="stock-flow-total">
-          Estimated charge to client: {formatMoney(estimatedTotal)}
-        </p>
+        {canSeeMoney ? (
+          <p className="stock-flow-total">
+            Estimated charge to client: {formatMoney(estimatedTotal)}
+          </p>
+        ) : null}
 
         <div className="form-actions">
           <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>

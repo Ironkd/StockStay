@@ -71,7 +71,7 @@ describe("Team measurements and currency", () => {
 
   it("is for team owners only", async () => {
     const owner = await createOwnerContext();
-    const member = await createTeamMember(owner.team.id, { teamRole: "member" });
+    const member = await createTeamMember(owner.team.id, { teamRole: "property_manager" });
     const units = await patchTeam(member, { unitSystem: "metric" });
     expect(units.status).toBe(403);
     const money = await patchTeam(member, { currency: "CAD" });

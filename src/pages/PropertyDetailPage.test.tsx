@@ -7,6 +7,9 @@ import type { Property } from "../types";
 
 let teamRole = "owner";
 let canWrite = true;
+// What the server says this role can do (see server/roles.js); undefined = not known yet.
+let permissions: Record<string, boolean> | undefined;
+let allowedPages: string[] | undefined;
 const upsertMock = vi.fn();
 const unlinkMock = vi.fn();
 const listUsualMock = vi.fn();
@@ -36,7 +39,7 @@ vi.mock("../hooks/useProperties", () => ({
 
 vi.mock("../contexts/useAuth", () => ({
   useAuth: () => ({
-    user: { teamRole, allowedPropertyIds: null },
+    user: { teamRole, allowedPropertyIds: null, permissions, allowedPages },
     canWrite,
   }),
 }));
@@ -111,6 +114,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   teamRole = "owner";
   canWrite = true;
+  permissions = undefined;
+  allowedPages = undefined;
   listUsualMock.mockResolvedValue([
     {
       id: "u1",
@@ -320,13 +325,51 @@ describe("PropertyDetailPage: Settings", () => {
 });
 
 describe("PropertyDetailPage: who can do what", () => {
-  it("only owners can edit details or archive; other writers still manage usual items", async () => {
-    teamRole = "member";
+  it("a Stock Manager can look at property settings but not change details, usual items or archive", async () => {
+    teamRole = "stock_manager";
+    permissions = { canWrite: true, canSeeMoney: true, canManageProperties: false, canManageStock: true };
+    allowedPages = ["home", "inventory", "shopping-list", "reports"];
     renderPage("/properties/p1?tab=settings");
     expect(await screen.findByText("Usual items")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Archive property" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add several…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect a location/ })).not.toBeInTheDocument();
+    // No Billing page for this role, so no billing prices either.
+    expect(screen.queryByText("Markup for this property")).not.toBeInTheDocument();
+  });
+
+  it("a Property Manager manages details, usual items and archiving", async () => {
+    teamRole = "property_manager";
+    permissions = { canWrite: true, canSeeMoney: true, canManageProperties: true, canManageStock: true };
+    allowedPages = ["home", "inventory", "shopping-list", "clients", "invoices", "reports"];
+    renderPage("/properties/p1?tab=settings");
+    expect(await screen.findByRole("button", { name: "Edit details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Archive property" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add several…" })).toBeInTheDocument();
+    expect(screen.getByText("Markup for this property")).toBeInTheDocument();
+  });
+
+  it("a Housekeeper can send stock but sees no billing, markup or setup controls", async () => {
+    teamRole = "housekeeper";
+    permissions = { canWrite: true, canSeeMoney: false, canManageProperties: false, canManageStock: false };
+    allowedPages = ["home", "inventory"];
+    renderPage();
+    await screen.findByRole("heading", { name: "Beach House" });
+    expect(screen.getByRole("button", { name: "Send stock" })).toBeInTheDocument();
+    expect(listUnbilledMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Not yet invoiced/)).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Manage Beach House"));
+    expect(screen.queryByRole("menuitem", { name: "View on Billing", hidden: true })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Return stock", hidden: true })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    expect(await screen.findByText("Usual items")).toBeInTheDocument();
+    expect(screen.queryByText("Markup for this property")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add several…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Disconnect/ })).not.toBeInTheDocument();
   });
 
   it("owners see Edit details and Archive", async () => {

@@ -180,7 +180,7 @@ describe("plain-language API messages", () => {
       .send({ stockLocationId: scenario.stockLocation.id, quantityDelta: 1 });
     expect(res.status).toBe(403);
     expect(res.body.code).toBe("VIEWER_READ_ONLY");
-    expect(res.body.message).toBe("Viewers can look but can't make changes.");
+    expect(res.body.message).toBe("Your role is view only, so you can look but not make changes.");
   });
 
   it("a negative price is explained in plain words", async () => {

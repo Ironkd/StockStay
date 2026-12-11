@@ -11,6 +11,14 @@ import {
   skuOps,
 } from "../db.js";
 import { sendInvitationEmail } from "../email.js";
+import {
+  ASSIGNABLE_ROLES,
+  ASSIGNABLE_ROLE_LABELS,
+  can,
+  effectivePages,
+  normalizePropertyLimit,
+  normalizeRole,
+} from "../roles.js";
 import { CURRENCIES, UNIT_SYSTEMS, normalizeCurrency, normalizeUnitSystem } from "../regionalSettings.js";
 import {
   startProTrial,
@@ -22,10 +30,6 @@ import {
   toPlanLimitResponse,
   canCreateResource,
 } from "../trialManager.js";
-import {
-  VALID_TEAM_ROLES,
-} from "../middleware/authHelpers.js";
-
 /**
  * @param {import("express").Express} app
  * @param {object} deps
@@ -149,15 +153,15 @@ app.get("/api/team", authenticateToken, async (req, res) => {
     const membershipRows = await membershipOps.findAllByTeam(team.id);
     const currentUserId = req.user.id;
     const isOrgOwner = org.ownerId === user.id;
-    const canSeeMemberPii = user.teamRole === "owner" || isOrgOwner;
+    const canSeeMemberPii = can(user, "canManageMembers") || isOrgOwner;
     const membersFormatted = membershipRows.map((m) => {
       const u = m.user;
       const base = {
         id: u.id,
-        teamRole: m.teamRole || (u.id === team.ownerId ? "owner" : "member"),
+        teamRole: normalizeRole(m.teamRole) || (u.id === team.ownerId ? "owner" : "viewer"),
         maxInventoryItems: m.maxInventoryItems ?? null,
-        allowedPages: m.allowedPages ?? null,
-        allowedPropertyIds: m.allowedPropertyIds ?? null,
+        allowedPages: effectivePages(m.teamRole),
+        allowedPropertyIds: normalizePropertyLimit(normalizeRole(m.teamRole), m.allowedPropertyIds),
       };
       if (u.id === currentUserId || canSeeMemberPii) {
         return {
@@ -175,13 +179,13 @@ app.get("/api/team", authenticateToken, async (req, res) => {
     const invitationsFormatted = invitations.map((inv) => ({
       id: inv.id,
       email: inv.email,
-      teamRole: inv.teamRole,
+      teamRole: normalizeRole(inv.teamRole) || "viewer",
       maxInventoryItems: inv.maxInventoryItems ?? null,
       status: inv.status,
       createdAt: inv.createdAt,
       expiresAt: inv.expiresAt,
-      allowedPages: inv.allowedPages ?? null,
-      allowedPropertyIds: inv.allowedPropertyIds ?? null,
+      allowedPages: effectivePages(inv.teamRole),
+      allowedPropertyIds: normalizePropertyLimit(normalizeRole(inv.teamRole), inv.allowedPropertyIds),
     }));
 
     const propertyCount = await propertyOps.countByTeam(team.id);
@@ -399,17 +403,16 @@ app.post("/api/team/invitations", authenticateToken, async (req, res) => {
   try {
     const {
       email,
-      teamRole = "member",
+      teamRole = "property_manager",
       maxInventoryItems = null,
-      allowedPages = null,
       allowedPropertyIds = null,
     } = req.body || {};
 
     if (!email) {
       return res.status(400).json({ message: "Email is required" });
     }
-    if (!VALID_TEAM_ROLES.has(teamRole)) {
-      return res.status(400).json({ message: "Choose a role: owner, member or viewer." });
+    if (!ASSIGNABLE_ROLES.includes(teamRole)) {
+      return res.status(400).json({ message: `Choose a role: ${ASSIGNABLE_ROLE_LABELS}.` });
     }
 
     const ctx = await ensureMembershipContext(req.user.id);
@@ -420,8 +423,8 @@ app.post("/api/team/invitations", authenticateToken, async (req, res) => {
     if (!userHasPageAccess(currentUser, "settings")) {
       return res.status(403).json({ message: "You do not have access to Settings." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can invite new members" });
+    if (!can(currentUser, "canManageMembers")) {
+      return res.status(403).json({ message: "Only owners and admins can invite new people." });
     }
 
     const team = ctx.team;
@@ -444,19 +447,14 @@ app.post("/api/team/invitations", authenticateToken, async (req, res) => {
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-    const normalisedAllowedPages =
-      Array.isArray(allowedPages) && allowedPages.length > 0 ? allowedPages : null;
-    const normalisedAllowedPropertyIds =
-      Array.isArray(allowedPropertyIds) && allowedPropertyIds.length > 0
-        ? allowedPropertyIds
-        : null;
+    const normalisedAllowedPropertyIds = normalizePropertyLimit(teamRole, allowedPropertyIds);
 
     const invitation = await invitationOps.create({
       teamId: currentUser.teamId,
       email,
       teamRole,
       maxInventoryItems: typeof maxInventoryItems === "number" ? maxInventoryItems : null,
-      allowedPages: normalisedAllowedPages,
+      allowedPages: null,
       allowedPropertyIds: normalisedAllowedPropertyIds,
       status: "pending",
       token: crypto.randomUUID(),
@@ -479,7 +477,7 @@ app.post("/api/team/invitations", authenticateToken, async (req, res) => {
       token: invitation.token,
       createdAt: invitation.createdAt,
       expiresAt: invitation.expiresAt,
-      allowedPages: invitation.allowedPages,
+      allowedPages: effectivePages(invitation.teamRole),
       allowedPropertyIds: invitation.allowedPropertyIds,
     });
   } catch (error) {
@@ -545,18 +543,14 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
       }
     }
 
+    // An unrecognised stored role gets the least access, never a guess.
+    const invitedRole = normalizeRole(invitation.teamRole) || "viewer";
     await membershipOps.upsertForUserTeam(rawUser.id, invitation.teamId, {
-      teamRole: invitation.teamRole || "member",
+      teamRole: invitedRole,
       maxInventoryItems:
         typeof invitation.maxInventoryItems === "number" ? invitation.maxInventoryItems : null,
-      allowedPages:
-        Array.isArray(invitation.allowedPages) && invitation.allowedPages.length > 0
-          ? invitation.allowedPages
-          : null,
-      allowedPropertyIds:
-        Array.isArray(invitation.allowedPropertyIds) && invitation.allowedPropertyIds.length > 0
-          ? invitation.allowedPropertyIds
-          : null,
+      allowedPages: null,
+      allowedPropertyIds: normalizePropertyLimit(invitedRole, invitation.allowedPropertyIds),
     });
 
     if (!rawUser.activeTeamId) {
@@ -576,7 +570,7 @@ app.post("/api/team/invitations/accept", authenticateToken, async (req, res) => 
       message: "Invitation accepted successfully",
       user: buildAuthUserPayload(ctx),
       teamId: invitation.teamId,
-      teamRole: invitation.teamRole || "member",
+      teamRole: invitedRole,
     });
   } catch (error) {
     console.error("Error accepting invitation:", error);
@@ -590,8 +584,8 @@ app.patch("/api/team/members/:userId", authenticateToken, async (req, res) => {
     if (!currentUser || !currentUser.teamId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can edit members" });
+    if (!can(currentUser, "canManageMembers")) {
+      return res.status(403).json({ message: "Only owners and admins can edit people's roles." });
     }
     const targetUserId = req.params.userId;
     if (targetUserId === currentUser.id) {
@@ -601,28 +595,38 @@ app.patch("/api/team/members/:userId", authenticateToken, async (req, res) => {
     if (!membership) {
       return res.status(404).json({ message: "Member not found in your team" });
     }
-    const { teamRole, maxInventoryItems, allowedPages, allowedPropertyIds } = req.body || {};
+    if (normalizeRole(membership.teamRole) === "owner") {
+      return res.status(403).json({ message: "The owner's role can't be changed." });
+    }
+    const { teamRole, maxInventoryItems, allowedPropertyIds } = req.body || {};
     const updates = {};
     if (teamRole !== undefined) {
-      if (!VALID_TEAM_ROLES.has(teamRole) || teamRole === "owner") {
-        return res.status(400).json({ message: "Choose a role: member or viewer." });
+      if (!ASSIGNABLE_ROLES.includes(teamRole)) {
+        return res.status(400).json({ message: `Choose a role: ${ASSIGNABLE_ROLE_LABELS}.` });
       }
       updates.teamRole = teamRole;
     }
     if (typeof maxInventoryItems === "number" || maxInventoryItems === null) {
       updates.maxInventoryItems = maxInventoryItems;
     }
-    if (Array.isArray(allowedPages)) updates.allowedPages = allowedPages;
-    if (Array.isArray(allowedPropertyIds)) updates.allowedPropertyIds = allowedPropertyIds;
+    // The property limit only means something for some roles; clear it when the role changes to one without it.
+    const finalRole = updates.teamRole ?? normalizeRole(membership.teamRole);
+    if (Array.isArray(allowedPropertyIds) || updates.teamRole !== undefined) {
+      updates.allowedPropertyIds = normalizePropertyLimit(
+        finalRole,
+        Array.isArray(allowedPropertyIds) ? allowedPropertyIds : membership.allowedPropertyIds
+      );
+    }
+    updates.allowedPages = null;
     const updated = await membershipOps.update(membership.id, updates);
     const targetUser = await userOps.findById(targetUserId);
     res.json({
       id: targetUser.id,
       email: targetUser.email,
       name: targetUser.name,
-      teamRole: updated.teamRole,
+      teamRole: normalizeRole(updated.teamRole) || "viewer",
       maxInventoryItems: updated.maxInventoryItems ?? null,
-      allowedPages: updated.allowedPages ?? null,
+      allowedPages: effectivePages(updated.teamRole),
       allowedPropertyIds: updated.allowedPropertyIds ?? null,
     });
   } catch (error) {
@@ -637,8 +641,8 @@ app.delete("/api/team/members/:userId", authenticateToken, async (req, res) => {
     if (!currentUser || !currentUser.teamId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can remove members" });
+    if (!can(currentUser, "canManageMembers")) {
+      return res.status(403).json({ message: "Only owners and admins can remove people." });
     }
     const targetUserId = req.params.userId;
     if (targetUserId === currentUser.id) {
@@ -647,6 +651,9 @@ app.delete("/api/team/members/:userId", authenticateToken, async (req, res) => {
     const membership = await membershipOps.findByUserAndTeam(targetUserId, currentUser.teamId);
     if (!membership) {
       return res.status(404).json({ message: "Member not found in your team" });
+    }
+    if (normalizeRole(membership.teamRole) === "owner") {
+      return res.status(403).json({ message: "The owner can't be removed from the team." });
     }
     await membershipOps.deleteByUserAndTeam(targetUserId, currentUser.teamId);
     const target = await userOps.findById(targetUserId);
@@ -669,8 +676,8 @@ app.patch("/api/team/invitations/:invitationId", authenticateToken, async (req, 
     if (!currentUser || !currentUser.teamId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can edit invitations" });
+    if (!can(currentUser, "canManageMembers")) {
+      return res.status(403).json({ message: "Only owners and admins can edit invitations." });
     }
     const invitation = await invitationOps.findById(req.params.invitationId);
     if (!invitation || invitation.teamId !== currentUser.teamId) {
@@ -679,25 +686,31 @@ app.patch("/api/team/invitations/:invitationId", authenticateToken, async (req, 
     if (invitation.status !== "pending") {
       return res.status(400).json({ message: "Only pending invitations can be edited" });
     }
-    const { teamRole, maxInventoryItems, allowedPages, allowedPropertyIds } = req.body || {};
+    const { teamRole, maxInventoryItems, allowedPropertyIds } = req.body || {};
     const updates = {};
     if (teamRole !== undefined) {
-      if (!VALID_TEAM_ROLES.has(teamRole)) {
-        return res.status(400).json({ message: "Choose a role: owner, member or viewer." });
+      if (!ASSIGNABLE_ROLES.includes(teamRole)) {
+        return res.status(400).json({ message: `Choose a role: ${ASSIGNABLE_ROLE_LABELS}.` });
       }
       updates.teamRole = teamRole;
     }
     if (typeof maxInventoryItems === "number" || maxInventoryItems === null) updates.maxInventoryItems = maxInventoryItems;
-    if (Array.isArray(allowedPages)) updates.allowedPages = allowedPages;
-    if (Array.isArray(allowedPropertyIds)) updates.allowedPropertyIds = allowedPropertyIds;
+    const finalRole = updates.teamRole ?? normalizeRole(invitation.teamRole);
+    if (Array.isArray(allowedPropertyIds) || updates.teamRole !== undefined) {
+      updates.allowedPropertyIds = normalizePropertyLimit(
+        finalRole,
+        Array.isArray(allowedPropertyIds) ? allowedPropertyIds : invitation.allowedPropertyIds
+      );
+    }
+    updates.allowedPages = null;
     const updated = await invitationOps.update(invitation.id, updates);
     res.json({
       id: updated.id,
       email: updated.email,
-      teamRole: updated.teamRole,
+      teamRole: normalizeRole(updated.teamRole) || "viewer",
       maxInventoryItems: updated.maxInventoryItems ?? null,
       status: updated.status,
-      allowedPages: updated.allowedPages ?? null,
+      allowedPages: effectivePages(updated.teamRole),
       allowedPropertyIds: updated.allowedPropertyIds ?? null,
     });
   } catch (error) {
@@ -712,8 +725,8 @@ app.delete("/api/team/invitations/:invitationId", authenticateToken, async (req,
     if (!currentUser || !currentUser.teamId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can revoke invitations" });
+    if (!can(currentUser, "canManageMembers")) {
+      return res.status(403).json({ message: "Only owners and admins can cancel invitations." });
     }
     const invitation = await invitationOps.findById(req.params.invitationId);
     if (!invitation || invitation.teamId !== currentUser.teamId) {

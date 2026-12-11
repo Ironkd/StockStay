@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { SettingsPage } from "./SettingsPage";
 
-let teamRole: "owner" | "member" = "owner";
+let teamRole: "owner" | "admin" = "owner";
 const updateUser = vi.fn();
 const updateRegionalMock = vi.fn();
 const getTeamMock = vi.fn();
@@ -71,8 +71,8 @@ async function openCompanyTab() {
     </MemoryRouter>
   );
   await user.click(await screen.findByRole("tab", { name: /Company & Team/ }));
-  // Measurements and currency sit with the other team details (timezone), one click in.
-  await user.click(await screen.findByRole("button", { name: /Beach Co/ }));
+  // With a single team there is no team list to click through: the team details are right here.
+  await screen.findByLabelText("Measurements");
   return user;
 }
 
@@ -119,8 +119,8 @@ describe("Settings: measurements and currency", () => {
     expect(updateUser).not.toHaveBeenCalled();
   });
 
-  it("is read-only for anyone who isn't the team owner", async () => {
-    teamRole = "member";
+  it("is read-only for anyone who isn't the team owner (admins included)", async () => {
+    teamRole = "admin";
     await openCompanyTab();
     expect(await screen.findByLabelText("Measurements")).toBeDisabled();
     expect(screen.getByLabelText("Currency")).toBeDisabled();

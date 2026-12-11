@@ -14,6 +14,11 @@ const createTransferMock = vi.fn();
 const createReturnMock = vi.fn();
 const getReturnableMock = vi.fn();
 
+// Signed in as someone who can see prices (Housekeepers don't, and have their own test below).
+let permissions: Record<string, boolean> = { canSeeMoney: true };
+vi.mock("../contexts/useAuth", () => ({
+  useAuth: () => ({ user: { id: "u1", teamRole: "owner", permissions }, canWrite: true }),
+}));
 vi.mock("../services/stockLocationsApi", () => ({
   stockLocationsApi: { getAll: vi.fn(async () => []) },
 }));
@@ -65,6 +70,7 @@ const jugSku = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  permissions = { canSeeMoney: true };
   getSkusMock.mockResolvedValue([jugSku]);
   listByPropertyMock.mockResolvedValue([]);
   createTransferMock.mockResolvedValue({});
@@ -140,6 +146,30 @@ describe("Send stock dialog wording", () => {
     expect(document.body.textContent).not.toMatch(/\$\$/);
     expect(document.body.textContent).toMatch(/Est\. charge \$\d/);
     expectNoJargon();
+  });
+
+  it("shows no prices or estimated charge to someone who can't see money (Housekeeper)", async () => {
+    permissions = { canSeeMoney: false };
+    const user = userEvent.setup();
+    render(
+      <ReplenishModal
+        properties={properties}
+        stockLocations={[location]}
+        initialPropertyId="p1"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(getSkusMock).toHaveBeenCalled());
+    const select = screen.getByLabelText("Item");
+    await waitFor(() => expect(select.querySelectorAll("option").length).toBeGreaterThan(1));
+    await user.selectOptions(select, "s-jug");
+    await user.type(screen.getByLabelText("How many?"), "750");
+    expect(screen.getByText(/Uses 0\.33 of a pack/)).toBeInTheDocument();
+    expect(screen.queryByText(/Estimated charge to client/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Est\. charge/);
+    expect(document.body.textContent).not.toMatch(/No price yet/);
+    expect(document.body.textContent).not.toMatch(/markup/i);
   });
 
   it("asks for an item rather than a SKU when nothing was chosen", async () => {

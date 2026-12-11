@@ -2,14 +2,19 @@ import { useEffect, useState } from "react";
 import { Invoice } from "../types";
 import { invoicesApi } from "../services/invoicesApi";
 
-export const useInvoices = () => {
+/** `enabled` is false for people who can't open Billing, so they never ask for invoices. */
+export const useInvoices = (enabled = true) => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     loadInvoices();
-  }, []);
+  }, [enabled]);
 
   const loadInvoices = async () => {
     try {

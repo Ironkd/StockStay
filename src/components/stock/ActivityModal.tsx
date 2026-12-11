@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { usePermissions } from "../../hooks/usePermissions";
 import type { Sku, StockTransaction, StockTransactionActor, SupplyItem } from "../../types";
 import { stockTransactionsApi } from "../../services/catalogueApi";
 import { EmptyState, FormField, Modal } from "../ui";
@@ -39,6 +40,7 @@ export const ActivityModal: React.FC<Props> = ({
   initialItemId = "",
   onClose,
 }) => {
+  const { canSeeMoney } = usePermissions();
   const [itemId, setItemId] = useState(initialItemId);
   const [rows, setRows] = useState<StockTransaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,7 +128,7 @@ export const ActivityModal: React.FC<Props> = ({
                   <th>Item</th>
                   <th>What happened</th>
                   <th>Packs</th>
-                  <th>Price per pack</th>
+                  {canSeeMoney ? <th>Price per pack</th> : null}
                   <th>Note</th>
                   <th>By</th>
                 </tr>
@@ -154,7 +156,7 @@ export const ActivityModal: React.FC<Props> = ({
                         {delta > 0 ? "+" : ""}
                         {formatQty(delta)}
                       </td>
-                      <td>{t.unitPrice != null ? formatCurrency(t.unitPrice) : "—"}</td>
+                      {canSeeMoney ? <td>{t.unitPrice != null ? formatCurrency(t.unitPrice) : "—"}</td> : null}
                       <td>{t.reason || "—"}</td>
                       <td>{actorName(t.createdByUser)}</td>
                     </tr>

@@ -173,7 +173,7 @@ describe("E4 / E5 receive, replenish, return", () => {
   it("E4-7 member with allowedPropertyIds restricted", async () => {
     const scenario = await createStockScenario();
     const member = await createTeamMember(scenario.team.id, {
-      teamRole: "member",
+      teamRole: "property_manager",
       allowedPages: ["inventory"],
       allowedPropertyIds: ["nonexistent-property-id"],
     });

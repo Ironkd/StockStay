@@ -10,7 +10,9 @@ import {
 import { getEffectivePlan, getPlanLimits } from "../trialManager.js";
 import { normalizeCurrency, normalizeUnitSystem } from "../regionalSettings.js";
 
-export const VALID_TEAM_ROLES = new Set(["owner", "member", "viewer"]);
+import { VALID_TEAM_ROLES } from "../roles.js";
+
+export { VALID_TEAM_ROLES };
 
 /** Create JWT auth middleware bound to a secret. */
 export function createAuthenticateToken(JWT_SECRET) {
@@ -84,8 +86,9 @@ export function buildAuthUserPayload(ctx) {
     organizationId: user.organizationId ?? null,
     isOrgOwner: Boolean(user.isOrgOwner),
     maxInventoryItems,
-    allowedPages: user.allowedPages ?? null,
+    allowedPages: user.allowedPages ?? [],
     allowedPropertyIds: user.allowedPropertyIds ?? null,
+    permissions: user.permissions,
     memberships: ctx.memberships ?? [],
     unitSystem: normalizeUnitSystem(team?.unitSystem),
     currency: normalizeCurrency(team?.currency),
@@ -97,8 +100,8 @@ export function userHasPageAccess(user, pageKey) {
   if (!user) return false;
   // Home is always allowed
   if (pageKey === "home") return true;
-  // Owners or users without restrictions can see everything
-  if (!user.allowedPages || user.teamRole === "owner") return true;
+  // Pages follow from the person's role (see roles.js); owners see everything.
+  if (user.teamRole === "owner") return true;
   return Array.isArray(user.allowedPages) && user.allowedPages.includes(pageKey);
 }
 

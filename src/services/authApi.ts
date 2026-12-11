@@ -1,4 +1,5 @@
 import { apiRequest } from "../config/api";
+import type { TeamRole, UserPermissions } from "../utils/roles";
 
 export interface AuthUser {
   id: string;
@@ -15,7 +16,9 @@ export interface AuthUser {
   teamId?: string | null;
   activeTeamId?: string | null;
   teamName?: string | null;
-  teamRole?: "owner" | "member" | "viewer";
+  teamRole?: TeamRole | null;
+  /** What this person can do, worked out on the server from their role. */
+  permissions?: UserPermissions;
   organizationId?: string | null;
   isOrgOwner?: boolean;
   maxInventoryItems?: number | null;

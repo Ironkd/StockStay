@@ -49,18 +49,20 @@ describe("E1 Organization and access", () => {
     expect(res.body.code).toBe("VIEWER_READ_ONLY");
   });
 
-  it("E1-3 invite member with allowedPages", async () => {
+  it("E1-3 invite a person with a preset role", async () => {
     const owner = await createOwnerContext({ plan: "pro" });
     const invite = await request(app)
       .post("/api/team/invitations")
       .set(authHeader(owner.token))
       .send({
         email: "invited@example.com",
-        teamRole: "member",
-        allowedPages: ["inventory", "reports"],
+        teamRole: "stock_manager",
       });
     expect(invite.status).toBe(201);
     expect(invite.body.token).toBeTruthy();
+    expect(invite.body.teamRole).toBe("stock_manager");
+    // What the role can open is worked out from the role, not stored per person.
+    expect(invite.body.allowedPages).toEqual(["home", "inventory", "shopping-list", "reports"]);
   });
 
   it("E1-8 verify-email marks user verified", async () => {
@@ -112,7 +114,7 @@ describe("E1 Organization and access", () => {
       data: {
         userId: owner.user.id,
         teamId: other.team.id,
-        teamRole: "member",
+        teamRole: "property_manager",
       },
     });
     const res = await request(app)

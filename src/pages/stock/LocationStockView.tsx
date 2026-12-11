@@ -13,6 +13,7 @@ import {
   supplyItemsApi,
 } from "../../services/catalogueApi";
 import { useAuth } from "../../contexts/useAuth";
+import { usePermissions } from "../../hooks/usePermissions";
 import { useToast } from "../../contexts/useToast";
 import { ActionMenu, Badge, Button, EmptyState, Icon } from "../../components/ui";
 import { EditStockLocationModal } from "../../components/EditStockLocationModal";
@@ -61,7 +62,10 @@ export const LocationStockView: React.FC<Props> = ({
   units,
   onLocationsChanged,
 }) => {
-  const { canWrite } = useAuth();
+  const { canWrite: canWriteAnything } = useAuth();
+  // Housekeepers send stock to properties but don't receive stock or edit items and locations.
+  const { canManageStock, canSeeMoney } = usePermissions();
+  const canWrite = canWriteAnything && canManageStock;
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -499,7 +503,7 @@ export const LocationStockView: React.FC<Props> = ({
                                     <tr>
                                       <th>Pack</th>
                                       <th>In stock</th>
-                                      <th>Price per pack</th>
+                                      {canSeeMoney ? <th>Price per pack</th> : null}
                                       <th></th>
                                     </tr>
                                   </thead>
@@ -518,13 +522,15 @@ export const LocationStockView: React.FC<Props> = ({
                                               {formatQty(packs * size)} {unitWord(r.unitCode, packs * size)}
                                             </div>
                                           </td>
-                                          <td>
-                                            {sku.purchasePrice == null ? (
-                                              <span className="stock-no-price">No price yet</span>
-                                            ) : (
-                                              formatCurrency(sku.purchasePrice)
-                                            )}
-                                          </td>
+                                          {canSeeMoney ? (
+                                            <td>
+                                              {sku.purchasePrice == null ? (
+                                                <span className="stock-no-price">No price yet</span>
+                                              ) : (
+                                                formatCurrency(sku.purchasePrice)
+                                              )}
+                                            </td>
+                                          ) : null}
                                           <td>
                                             {canWrite ? (
                                               <div className="section-header-actions">

@@ -129,11 +129,13 @@ describe("POST /api/properties/bulk (add several properties)", () => {
     expect(res.body.message).toMatch(/at most 200/);
   });
 
-  it("is owner-only, like adding a single property", async () => {
+  it("is limited to roles that manage properties, like adding a single property", async () => {
     const owner = await createOwnerContext({ plan: "pro" });
-    const member = await createTeamMember(owner.team.id, { teamRole: "member", allowedPages: ["inventory"] });
-    const viewer = await createTeamMember(owner.team.id, { teamRole: "viewer", allowedPages: ["inventory"] });
-    expect((await post(member, "/api/properties/bulk", { properties: rows("X") })).status).toBe(403);
+    const stockManager = await createTeamMember(owner.team.id, { teamRole: "stock_manager" });
+    const housekeeper = await createTeamMember(owner.team.id, { teamRole: "housekeeper" });
+    const viewer = await createTeamMember(owner.team.id, { teamRole: "viewer" });
+    expect((await post(stockManager, "/api/properties/bulk", { properties: rows("X") })).status).toBe(403);
+    expect((await post(housekeeper, "/api/properties/bulk", { properties: rows("X") })).status).toBe(403);
     expect((await post(viewer, "/api/properties/bulk", { properties: rows("X") })).status).toBe(403);
     expect(await prisma.property.count({ where: { teamId: owner.team.id } })).toBe(0);
   });

@@ -18,6 +18,7 @@ import {
   toPlanLimitResponse,
 } from "../trialManager.js";
 import { propertySupplyItemOps, LedgerValidationError } from "../stockLedger.js";
+import { can } from "../roles.js";
 import {
   createPropertiesBatch,
   PropertyBulkValidationError,
@@ -37,6 +38,7 @@ export function registerPropertyRoutes(app, deps) {
     userHasPageAccess,
     requireInventoryRead,
     requireInventoryWrite,
+    requirePropertyManage,
   } = deps;
 
 
@@ -79,11 +81,11 @@ app.post("/api/properties", authenticateToken, async (req, res) => {
       return res.status(403).json({ message: "You don't have access to Stock." });
     }
 
-    // Only owners can create properties (simple rule for now)
-    if (currentUser.teamRole !== "owner") {
+    // Owners, admins and property managers manage properties (see roles.js)
+    if (!can(currentUser, "canManageProperties")) {
       return res
         .status(403)
-        .json({ message: "Only team owners can create properties." });
+        .json({ message: "Your role can't create properties. Ask an owner, admin or property manager." });
     }
 
     const team = await teamOps.findById(currentUser.teamId);
@@ -186,8 +188,8 @@ app.put("/api/properties/:id", authenticateToken, async (req, res) => {
     if (!userHasPageAccess(currentUser, "inventory")) {
       return res.status(403).json({ message: "You don't have access to Stock." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can update properties." });
+    if (!can(currentUser, "canManageProperties")) {
+      return res.status(403).json({ message: "Your role can't update properties. Ask an owner, admin or property manager." });
     }
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((w) => w.id === req.params.id);
@@ -232,8 +234,8 @@ app.post("/api/properties/:id/archive", authenticateToken, async (req, res) => {
     if (!userHasPageAccess(currentUser, "inventory")) {
       return res.status(403).json({ message: "You don't have access to Stock." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can archive properties." });
+    if (!can(currentUser, "canManageProperties")) {
+      return res.status(403).json({ message: "Your role can't archive properties. Ask an owner, admin or property manager." });
     }
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((row) => row.id === req.params.id);
@@ -260,8 +262,8 @@ app.post("/api/properties/:id/restore", authenticateToken, async (req, res) => {
     if (!userHasPageAccess(currentUser, "inventory")) {
       return res.status(403).json({ message: "You don't have access to Stock." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can restore properties." });
+    if (!can(currentUser, "canManageProperties")) {
+      return res.status(403).json({ message: "Your role can't restore properties. Ask an owner, admin or property manager." });
     }
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((row) => row.id === req.params.id);
@@ -288,8 +290,8 @@ app.delete("/api/properties/:id", authenticateToken, async (req, res) => {
     if (!userHasPageAccess(currentUser, "inventory")) {
       return res.status(403).json({ message: "You don't have access to Stock." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can delete properties." });
+    if (!can(currentUser, "canManageProperties")) {
+      return res.status(403).json({ message: "Your role can't delete properties. Ask an owner, admin or property manager." });
     }
     const teamProperties = await propertyOps.findAllByTeam(currentUser.teamId);
     const property = teamProperties.find((w) => w.id === req.params.id);
@@ -325,8 +327,8 @@ app.post("/api/properties/bulk", authenticateToken, async (req, res) => {
     if (!userHasPageAccess(currentUser, "inventory")) {
       return res.status(403).json({ message: "You don't have access to Stock." });
     }
-    if (currentUser.teamRole !== "owner") {
-      return res.status(403).json({ message: "Only team owners can create properties." });
+    if (!can(currentUser, "canManageProperties")) {
+      return res.status(403).json({ message: "Your role can't create properties. Ask an owner, admin or property manager." });
     }
     const team = await teamOps.findById(currentUser.teamId);
     if (!team) return res.status(404).json({ message: "We couldn't find your account." });
@@ -407,7 +409,7 @@ app.get(
 app.post(
   "/api/properties/:id/supply-items/bulk",
   authenticateToken,
-  requireInventoryWrite,
+  requirePropertyManage,
   async (req, res) => {
     try {
       if (!assertPropertyAccess(res, req.currentUser, req.params.id)) return;
@@ -434,7 +436,7 @@ app.post(
 app.put(
   "/api/properties/:id/supply-items/:supplyItemId",
   authenticateToken,
-  requireInventoryWrite,
+  requirePropertyManage,
   async (req, res) => {
     try {
       if (!assertPropertyAccess(res, req.currentUser, req.params.id)) return;
@@ -459,7 +461,7 @@ app.put(
 app.delete(
   "/api/properties/:id/supply-items/:supplyItemId",
   authenticateToken,
-  requireInventoryWrite,
+  requirePropertyManage,
   async (req, res) => {
     try {
       if (!assertPropertyAccess(res, req.currentUser, req.params.id)) return;
