@@ -10,14 +10,15 @@ Frontend: `npm test -- --run` from repo root.
 |----|--------|----------------|
 | E1-1 | covered | `server/tests/api/e1-access.test.js`, `src/pages/LoginPage.test.tsx` |
 | E1-2 | todo | Stripe manage lightly via E8 when configured |
-| E1-3 | covered | `e1-access.test.js` invitations |
+| E1-3 | covered | `e1-access.test.js` invitations; `server/tests/api/roles.test.js` (each role: pages, writes, invites, property limit, owner protection, legacy `member`); `server/tests/unit/roles.test.js`; `src/pages/SettingsRoles.test.tsx` (six roles explained, property picker only where it applies, no pages in the payload, friendly role names, edit errors shown); `src/components/ProtectedRoute.test.tsx`; `src/components/LayoutNav.test.tsx` |
 | E1-4 | covered | `e1-access.test.js` VIEWER_READ_ONLY; `AuthContext.test.tsx` |
-| E1-5 | covered | `e1-access.test.js` org teams |
+| E1-5 | covered | `e1-access.test.js` org teams; `SettingsRoles.test.tsx` (teams hidden for one team, shown for more than one) |
 | E1-6 | covered | `e1-access.test.js` active-team switch |
 | E1-7 | covered | `e1-access.test.js` AdminJS 404 when unset |
 | E1-8 | covered | `e1-access.test.js` verify-email |
 | E1-9 | covered | `e1-access.test.js` PLAN_LIMIT; `tests/unit/planConfig.test.js` |
 | E1-10 | covered | `e1-access.test.js` `/api/contact`; `server/tests/api/feedback-contact.test.js` (plain errors, no false "sent", length cap); `server/tests/unit/supportEmail.test.js` (destination `SUPPORT_EMAIL`, Resend/SMTP, no-provider on a deployed server); `src/services/contactApi.test.ts`; `Layout.test.tsx` (sent / couldn't-send messages) |
+| E1-11 | covered | `roles.test.js` (money stripped from SKU, stock, transaction, replenishment and property responses; unbilled lines 403); `StockFlowWording.test.tsx` and `HomePage.test.tsx` (Housekeeper sees no prices, est. charge or invoicing) |
 | E2-1 | covered | `e2-catalogue.test.js` |
 | E2-2 | covered | `e2-catalogue.test.js` |
 | E2-3 | covered | `e2-catalogue.test.js` |

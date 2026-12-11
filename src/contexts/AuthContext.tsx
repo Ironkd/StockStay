@@ -112,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         switchTeam,
         isAuthenticated: !!user,
         loading,
-        canWrite: Boolean(user && user.teamRole !== "viewer"),
+        canWrite: Boolean(user && (user.permissions?.canWrite ?? user.teamRole !== "viewer")),
       }}
     >
       {children}

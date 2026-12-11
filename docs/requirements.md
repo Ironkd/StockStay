@@ -1,9 +1,9 @@
 # Stock Stay — Requirements & Domain Specification
 
-**Version:** 1.14 (Home UX: Running low and Waiting to be invoiced lists, low-stock alert explained in single items, feedback delivery made visible; builds on 1.13 Billing UX, 1.12 units/currency/wording, 1.11 Properties UX and 1.10 Stock UX overhaul)  
+**Version:** 1.15 (Preset roles: Owner, Admin, Property Manager, Stock Manager, Housekeeper, View only, with an optional property limit; teams hidden until someone has more than one; builds on 1.14 Home UX: Running low and Waiting to be invoiced lists, low-stock alert explained in single items, feedback delivery made visible; builds on 1.13 Billing UX, 1.12 units/currency/wording, 1.11 Properties UX and 1.10 Stock UX overhaul)  
 **Status:** Ready for implementation planning  
 **Audience:** David (product owner), development agents, QA  
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 
 ---
 
@@ -143,15 +143,21 @@ flowchart TB
     OrgOwner[OrganizationOwner]
     subgraph team [Team]
       TeamOwner[TeamOwner]
-      Member[TeamMember]
-      Viewer[TeamViewer]
+      Admin[TeamAdmin]
+      PropertyManager[PropertyManager]
+      StockManager[StockManager]
+      Housekeeper[Housekeeper]
+      Viewer[ViewOnly]
     end
     Client[Client_BillingContact]
   end
   SuperAdmin -->|support_fix| org
   OrgOwner -->|billing_users| org
   TeamOwner -->|manage| team
-  Member -->|scoped_ops| team
+  Admin -->|day_to_day| team
+  PropertyManager -->|properties_clients_billing| team
+  StockManager -->|stock| team
+  Housekeeper -->|send_stock| team
   Viewer -->|read_only| team
   Client -->|future_portal| org
 ```
@@ -185,23 +191,50 @@ flowchart TB
 | **Status** | **Existing** — created at signup |
 | **Responsibilities** | All pages; create properties; invite members; team settings; invoice branding; start trials |
 
-#### Team Member
+#### Team Admin
 
 | Attribute | Detail |
 |-----------|--------|
-| **Goals** | Perform day-to-day inventory and billing tasks within granted scope |
-| **Authentication** | User account; `teamRole: "member"` |
-| **Status** | **Existing** — invited by owner |
-| **Responsibilities** | Scoped by `allowedPages` and `allowedPropertyIds`; optional `maxInventoryItems` cap |
+| **Goals** | Run the business day to day without being the account owner |
+| **Authentication** | User account; `teamRole: "admin"` |
+| **Status** | **Implemented** (1.15) |
+| **Responsibilities** | Every page, including inviting and changing people. Not the plan, billing or invoice branding; not currency, units, timezone or team name (owner only) |
 
-#### Team Viewer
+#### Property Manager
+
+| Attribute | Detail |
+|-----------|--------|
+| **Goals** | Look after properties, clients and invoicing |
+| **Authentication** | User account; `teamRole: "property_manager"` |
+| **Status** | **Implemented** (1.15). Older `member` rows are converted to this role |
+| **Responsibilities** | Properties, clients, billing, reports, shopping list, sending stock. No Settings, no inviting people. May be limited to some properties |
+
+#### Stock Manager
+
+| Attribute | Detail |
+|-----------|--------|
+| **Goals** | Keep the shelves stocked |
+| **Authentication** | User account; `teamRole: "stock_manager"` |
+| **Status** | **Implemented** (1.15) |
+| **Responsibilities** | Receiving stock, items, locations, thresholds, shopping list, reports, sending stock. No clients, billing, or creating properties |
+
+#### Housekeeper
+
+| Attribute | Detail |
+|-----------|--------|
+| **Goals** | Take stock to a property and see what is running low |
+| **Authentication** | User account; `teamRole: "housekeeper"` |
+| **Status** | **Implemented** (1.15) |
+| **Responsibilities** | Home and Stock/Properties pages; sends stock to properties. **Never sees prices, charges or billing** (money fields are removed from API responses). Cannot receive stock or edit items. May be limited to some properties |
+
+#### Team Viewer ("View only")
 
 | Attribute | Detail |
 |-----------|--------|
 | **Goals** | Read-only access to team data |
-| **Authentication** | User account; `teamRole: "viewer"` |
+| **Authentication** | User account; `teamRole: "viewer"` (shown as "View only") |
 | **Status** | **Implemented** — `requireWriteAccess` / catalogue write middleware return `VIEWER_READ_ONLY`; UI hides primary write actions via `canWrite` |
-| **Responsibilities** | View only; no writes |
+| **Responsibilities** | Everything except Settings, read only. May be limited to some properties |
 
 #### Client (billing contact)
 
@@ -218,10 +251,10 @@ Permissions today (carried forward, extended for new pages):
 
 | Dimension | Applies to | Behavior |
 |-----------|------------|----------|
-| `teamRole` | Users | `owner` = full access; `member` / `viewer` = restricted |
-| `allowedPages` | Members, viewers | JSON array of page keys; empty = no access except home |
-| `allowedPropertyIds` | Members, viewers | JSON array; empty = all team properties |
-| `maxInventoryItems` | Members | Cap on items member can create (Free plan: 30 default) |
+| `teamRole` | Users | One of `owner`, `admin`, `property_manager`, `stock_manager`, `housekeeper`, `viewer`. Everything below (pages, writes, prices) follows from the role: `server/roles.js` is the single source of truth. Legacy `member` is treated as Property Manager; an unknown role gets no access |
+| `allowedPages` | (derived) | **Derived from the role on the server and returned by `/api/auth/me`.** The stored column is no longer read or accepted from clients |
+| `allowedPropertyIds` | Property Manager, Housekeeper, View only | Optional limit to some properties ("Only some properties?"); empty = all team properties. Cleared for roles that always see everything (Owner, Admin, Stock Manager) |
+| `maxInventoryItems` | — | Still supported by the server; no longer offered in the invite/edit form |
 | Plan tier | Team / Org | Free / Starter / Pro gates on properties, users, features |
 
 **Page keys (current + proposed):**
@@ -240,30 +273,32 @@ Permissions today (carried forward, extended for new pages):
 
 ### 3.4 Role × operation matrix
 
-Legend: ✅ Allowed · 🔒 Owner only · 🔐 Scoped · 👁 Read only · ❌ Not allowed · 🆕 New
+Legend: ✅ Allowed · 🔒 Owner only · 🔐 Within the person's property limit · 👁 Read only · ❌ Not allowed · 💲 Without prices
 
-| Operation | Team Owner | Team Member | Team Viewer | Super Admin |
-|-----------|------------|-------------|-------------|-------------|
-| View dashboard | ✅ | ✅ | 👁 | ✅ |
-| Manage supply catalogue | ✅ | 🔐 | 👁 | ✅ |
-| Manage stock locations | ✅ | 🔐 | 👁 | ✅ |
-| Receive stock at location | ✅ | 🔐 | 👁 | ✅ |
-| Replenish property | ✅ | 🔐 | 👁 | ✅ |
-| Manage properties | ✅ | 🔐 | 👁 | ✅ |
-| Manage clients | ✅ | 🔐 | 👁 | ✅ |
-| View/create/edit invoices | ✅ | 🔐 | 👁 | ✅ |
-| Send invoice email | ✅ | 🔐 | 👁 | ✅ |
-| Export invoices | ✅ | 🔐 | 👁 | ✅ |
-| View reports | ✅ | 🔐 | 👁 | ✅ |
-| Shopping list (Pro) | ✅ | 🔐 | 👁 | ✅ |
-| Invite/manage members | 🔒 | ❌ | ❌ | ✅ |
-| SaaS billing / plan | 🔒 | ❌ | ❌ | ✅ |
-| Invoice branding | 🔒 | ❌ | ❌ | ✅ |
-| Org settings | 🆕 🔒 | ❌ | ❌ | ✅ |
+| Operation | Owner | Admin | Property Manager | Stock Manager | Housekeeper | View only | Super Admin |
+|-----------|-------|-------|------------------|---------------|-------------|-----------|-------------|
+| View Home | ✅ | ✅ | ✅🔐 | ✅ | ✅💲🔐 | 👁🔐 | ✅ |
+| Manage supply catalogue (items, packs) | ✅ | ✅ | ✅ | ✅ | ❌ | 👁 | ✅ |
+| Manage stock locations, thresholds | ✅ | ✅ | ✅ | ✅ | ❌ | 👁 | ✅ |
+| Receive stock at location | ✅ | ✅ | ✅ | ✅ | ❌ | 👁 | ✅ |
+| Send stock to a property | ✅ | ✅ | ✅🔐 | ✅ | ✅💲🔐 | 👁 | ✅ |
+| Create / edit / archive / delete properties | ✅ | ✅ | ✅🔐 | ❌ | ❌ | 👁 | ✅ |
+| Manage clients | ✅ | ✅ | ✅ | ❌ | ❌ | 👁 | ✅ |
+| View/create/edit invoices, send, export | ✅ | ✅ | ✅ | ❌ | ❌ | 👁 | ✅ |
+| View reports | ✅ | ✅ | ✅ | ✅ | ❌ | 👁 | ✅ |
+| Shopping list (Pro) | ✅ | ✅ | ✅ | ✅ | ❌ | 👁 | ✅ |
+| Invite / change / remove people | ✅ | ✅ (not the owner) | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Currency, units, timezone, team name | 🔒 | 🔒 | ❌ | ❌ | ❌ | ❌ | ✅ |
+| SaaS billing / plan | 🔒 | 🔒 | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Invoice branding | 🔒 | 🔒 | ❌ | ❌ | ❌ | ❌ | ✅ |
+
+Prices: Housekeepers never receive purchase prices, unit rates, markup, bill-back amounts, unit prices or estimated charges (`server/middleware/hideMoney.js` removes the fields listed in `MONEY_KEYS` from every `/api` response and fails closed; `/api/unbilled-lines` returns 403). Adding a new money field to an API response means adding its key to `MONEY_KEYS`.
+
+The owner's own role cannot be edited or removed, and **Owner** is never assignable through an invite.
 
 **Known gaps (remaining):**
 
-1. ~~Property update/delete~~ — **Done** (1.9 — owner-only; members/viewers cannot update or delete).
+1. ~~Property update/delete~~ — **Done** (1.9 owner-only; widened in 1.15 to Owner, Admin and Property Manager).
 2. ~~Viewer write APIs~~ — **Done** (1.5).
 3. ~~Super admin~~ — **Done** (1.5 — AdminJS at `/admin`).
 
@@ -338,8 +373,8 @@ Join table: User ↔ Team with role and scoping fields. Enables users in multipl
 | Field (conceptual) | Notes |
 |--------------------|-------|
 | userId, teamId | Composite unique |
-| teamRole | owner / member / viewer |
-| allowedPages, allowedPropertyIds, maxInventoryItems | Same semantics as today |
+| teamRole | owner / admin / property_manager / stock_manager / housekeeper / viewer (legacy `member` = Property Manager) |
+| allowedPropertyIds | Optional property limit for roles that use it. `allowedPages` is stored but unused (pages come from the role); `maxInventoryItems` is kept but not offered |
 
 #### StockLocation
 
@@ -781,14 +816,14 @@ Property-level reorder / PropertyStock monitoring is **out of v1**. Use **SL-6**
 | Operation | Status | Notes |
 |-----------|--------|-------|
 | Signup / login / email verification | Existing | Streamline: ask for less data; **do not require payment to sign up** (Strategy Phase 2) |
-| Invite team members | Existing | Extend for viewer enforcement |
+| Invite team members | Existing | Owner and Admin pick one of five roles (Admin, Property Manager, Stock Manager, Housekeeper, View only); optional "Only some properties?" for roles that use it |
 | Stripe SaaS checkout / portal | Existing | Move to Organization level |
 | Start trial (Starter / Pro) | Existing | 14-day trials |
 | Plan upgrade / downgrade | **Modify** | Define behaviour when limits shrink (excess properties/users/locations) — see BR-20 |
 | Invoice branding (logo, colors) | Existing | May move to org level |
 | Create organization | **New** | On signup or first login |
-| Manage teams under org | **New** | Schema + UI in v1 |
-| Multi-team user switching | **New** | Schema + UI in v1 (UserMembership) |
+| Manage teams under org | **New** | Schema kept. UI hidden until someone has more than one team, or `VITE_ENABLE_MULTI_TEAM=true` (1.15) |
+| Multi-team user switching | **New** | Schema + header switcher (shown only with more than one membership) |
 
 ---
 
@@ -946,14 +981,15 @@ Tags: `[existing]` · `[modify]` · `[new]` · `[remove]`
 |----|-------|-----|
 | E1-1 | As a new user, I want to sign up with minimal data and without paying first, so that I can try Stock Stay quickly. | `[modify]` |
 | E1-2 | As an org owner, I want to manage my Stock Stay subscription, so that I can upgrade/downgrade plans. | `[existing]` |
-| E1-3 | As a team owner, I want to invite members with specific page and property access, so that staff see only what they need. | `[existing]` |
-| E1-4 | As a team owner, I want to assign viewer role that is read-only, so that auditors can see data without changing it. | `[modify]` |
-| E1-5 | As a team owner, I want to create teams under my organization, so that regional offices operate independently. | `[new]` |
+| E1-3 | As a team owner or admin, I want to invite people by choosing a ready-made role (Admin, Property Manager, Stock Manager, Housekeeper, View only), optionally limited to some properties, so that staff see only what they need without ticking pages. | `[modify]` |
+| E1-4 | As a team owner, I want a View only role that is read-only, so that auditors can see data without changing it. | `[modify]` |
+| E1-5 | As a team owner, I want to create teams under my organization, so that regional offices operate independently. (UI hidden until needed; see 1.15.) | `[new]` |
 | E1-6 | As a user, I want to belong to multiple teams and switch between them in the UI, so that larger companies can structure access correctly. | `[new]` |
 | E1-7 | As a super admin, I want to view and fix customer data, so that I can provide support. | `[new]` |
 | E1-8 | As a user, I want email verification and password reset, so that my account is secure. | `[existing]` |
 | E1-9 | As an org owner who downgrades, I want existing data preserved while new creates are blocked when over limit, so that I don't lose work. | `[new]` |
 | E1-10 | As a user, I want an easy way to send feedback or report a bug from the app, so that the team can improve Stock Stay. Messages go to `SUPPORT_EMAIL` (default support@stockstay.com) via Resend or SMTP; if nothing can deliver them the sender is told plainly, never a false "sent". | `[new]` |
+| E1-11 | As a team owner, I want Housekeepers never to see prices or billing, so that staff who restock don't see what clients are charged. | `[new]` |
 
 ### E2: Stock locations and supply catalogue
 
@@ -1290,3 +1326,4 @@ Order reflects Product Strategy Phase 2 priorities (envs early) plus domain work
 | 1.12 | 2026-12-10 | Probable | Units, currency and wording (David’s “Things to check”): team setting for Metric / US / Both measurements (new units fl oz, gal, oz, lb; no conversion); team currency USD / CAD (plain “$” in the app, code on PDFs, `Invoice.currency` fixed at creation); one plain-language vocabulary applied to screens, errors, invoice lines, CSV headers, PDF and email (§9.2, §9.3); `FormField` help line instead of tooltips; stories E5-12–E5-14 |
 | 1.13 | 2026-12-11 | Probable | Billing UX (David’s notes): invoices are made on demand ("Invoice now" per client or "Invoice a client"), replacing "Create draft invoices", "Create invoice" and the nightly auto-drafts; billing frequency becomes a "Due to invoice" reminder; invoice number auto-filled (per-year; gaps never refilled); tax rate and name per client, copied to the invoice and shown as "HST (13%)"; charges and invoices grouped by client with a status filter; typed lines and leave-for-later charges; charges released when a draft is deleted or an invoice voided (plus repair migration); stories E6-11–E6-15, BILL-1/BILL-1a, BR-8a |
 | 1.14 | 2026-12-12 | Probable | Home UX (David’s feedback): Home shows a **Running low** list (item, location, in stock with its packs, alert, usual buy, Receive link) and **Waiting to be invoiced** by client in place of the by-category chart; Home no longer sticks on "loading" under React StrictMode (dev); low-stock list computed in one query and sorted most urgent first; Edit item explains the alert counts single items (pack of 24 = 24) with the number to type for 2 packs; Stock view says "low-stock alert at N" (was "low below N", wrong at exactly N). Feedback: destination is now `SUPPORT_EMAIL` (default support@stockstay.com); on a deployed server with no Resend/SMTP the form reports a clear error instead of a false "Message sent"; staging messages are subject-tagged `[staging]`; shared `sendContactMessage` gives friendly errors (no raw network/URL text); 5,000-character cap |
+| 1.15 | 2026-12-13 | Probable | Preset roles (David’s Settings feedback): Owner, Admin, Property Manager, Stock Manager, Housekeeper and View only replace Member/Viewer plus the per-person pages picker; pages and permissions come from the role (`server/roles.js`) and are returned on `/api/auth/me` as `permissions`; Admin = everything day to day including inviting people, but not the plan, invoice branding, currency, units, timezone or team name; Housekeepers never receive prices (money keys stripped from API responses, unbilled lines 403) and can send but not receive stock; property limit is optional ("Only some properties?"), kept for Property Manager, Housekeeper and View only; existing `member` rows converted by migration `preset_roles` (narrowing, never widening); the owner can't be edited or removed; the teams list and Create team are hidden unless a person belongs to more than one team (or `VITE_ENABLE_MULTI_TEAM=true`), data model unchanged; story E1-11 |

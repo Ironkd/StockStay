@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { Client, Property, PropertyFormValues, StockLocation } from "../types";
 import { useProperties } from "../hooks/useProperties";
 import { useAuth } from "../contexts/useAuth";
+import { usePermissions } from "../hooks/usePermissions";
 import { useToast } from "../contexts/useToast";
 import { PropertyForm } from "../components/PropertyForm";
 import { BulkAddPropertiesModal } from "../components/property/BulkAddPropertiesModal";
@@ -22,9 +23,10 @@ import {
 
 export const PropertiesPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, canWrite } = useAuth();
+  const { user } = useAuth();
+  const permissions = usePermissions();
   const toast = useToast();
-  const canManageProperties = canWrite && user?.teamRole === "owner";
+  const canManageProperties = permissions.canWrite && permissions.canManageProperties;
   const {
     properties,
     addProperty,

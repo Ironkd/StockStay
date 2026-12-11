@@ -157,7 +157,7 @@ export const LandingPage: React.FC = () => {
               <div className="feature-icon"><Icon name="clients" size={22} /></div>
               <h3>Team for cleaners and co-hosts</h3>
               <p>
-                Invite your cleaning crew or co-hosts and choose what each person can see and do, including which properties and pages they can open. Perfect for rental management teams.
+                Invite your cleaning crew or co-hosts and give each person a simple role like Housekeeper or Stock Manager, and limit them to certain properties if you like. Perfect for rental management teams.
               </p>
             </div>
           </div>

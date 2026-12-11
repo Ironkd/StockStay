@@ -77,19 +77,15 @@ export const teamApi = {
 
   createInvitation: async (params: {
     email: string;
-    teamRole?: string;
-    allowedPages?: string[] | null;
+    teamRole: string;
     allowedPropertyIds?: string[] | null;
-    maxInventoryItems?: number | null;
   }): Promise<TeamInvitationInfo> => {
     return apiRequest<TeamInvitationInfo>("/team/invitations", {
       method: "POST",
       body: JSON.stringify({
         email: params.email,
-        teamRole: params.teamRole || "member",
-        allowedPages: params.allowedPages ?? null,
+        teamRole: params.teamRole,
         allowedPropertyIds: params.allowedPropertyIds ?? null,
-        maxInventoryItems: params.maxInventoryItems ?? null,
       }),
     });
   },
@@ -98,9 +94,7 @@ export const teamApi = {
     invitationId: string,
     params: {
       teamRole?: string;
-      allowedPages?: string[] | null;
       allowedPropertyIds?: string[] | null;
-      maxInventoryItems?: number | null;
     }
   ): Promise<TeamInvitationInfo> => {
     return apiRequest<TeamInvitationInfo>(`/team/invitations/${invitationId}`, {
@@ -119,9 +113,7 @@ export const teamApi = {
     userId: string,
     params: {
       teamRole?: string;
-      allowedPages?: string[] | null;
       allowedPropertyIds?: string[] | null;
-      maxInventoryItems?: number | null;
     }
   ): Promise<TeamMemberInfo> => {
     return apiRequest<TeamMemberInfo>(`/team/members/${userId}`, {

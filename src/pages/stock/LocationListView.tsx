@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { StockLocation, SupplyItem } from "../../types";
 import { stockLocationsApi } from "../../services/stockLocationsApi";
 import { useAuth } from "../../contexts/useAuth";
+import { usePermissions } from "../../hooks/usePermissions";
 import { EditStockLocationModal } from "../../components/EditStockLocationModal";
 import { OverflowNameList } from "../../components/OverflowNameList";
 import { ActionMenu, Button, EmptyState, FormField, Modal } from "../../components/ui";
@@ -22,7 +23,10 @@ export const LocationListView: React.FC<Props> = ({
   supplyItems,
   onLocationsChanged,
 }) => {
-  const { canWrite } = useAuth();
+  const { canWrite: canWriteAnything } = useAuth();
+  // Housekeepers send stock to properties but don't receive stock or edit items and locations.
+  const { canManageStock } = usePermissions();
+  const canWrite = canWriteAnything && canManageStock;
   const navigate = useNavigate();
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");

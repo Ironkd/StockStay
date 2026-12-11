@@ -6,6 +6,7 @@ import { useInvoices } from "../hooks/useInvoices";
 import { Icon } from "../components/ui/Icon";
 import { useProperties } from "../hooks/useProperties";
 import { useAuth } from "../contexts/useAuth";
+import { usePermissions } from "../hooks/usePermissions";
 import { formatCurrency } from "../utils/format";
 import type { Invoice, LocationLowStockRow, Sku, UnbilledLine } from "../types";
 import { SectionHeader } from "../components/ui/SectionHeader";
@@ -33,12 +34,14 @@ const parseDateAtLocalMidnight = (value: string): Date | null => {
 
 export const HomePage: React.FC = () => {
   const { user } = useAuth();
+  // Charges and invoices are for people who can see money and open Billing (not Housekeepers).
+  const { canSeeBilling } = usePermissions();
   const {
     invoices,
     loading: invoicesLoading,
     error: invoicesError,
     refresh: refreshInvoices,
-  } = useInvoices();
+  } = useInvoices(canSeeBilling);
   const {
     properties,
     isLoaded: propertiesLoaded,
@@ -71,7 +74,8 @@ export const HomePage: React.FC = () => {
     try {
       const [lows, unbilled, allSkus] = await Promise.all([
         locationSupplyThresholdsApi.listLowStock(),
-        replenishmentApi.listUnbilled(),
+        // Charges are only for people who can see money and open Billing (not Housekeepers).
+        canSeeBilling ? replenishmentApi.listUnbilled() : Promise.resolve([] as UnbilledLine[]),
         skusApi.getAll(),
       ]);
       if (!isMountedRef.current || requestId !== dashboardRequestIdRef.current) {
@@ -89,7 +93,7 @@ export const HomePage: React.FC = () => {
         err instanceof Error ? err.message : "Couldn't load dashboard data."
       );
     }
-  }, []);
+  }, [canSeeBilling]);
 
   useEffect(() => {
     void loadDashboardStats();
@@ -283,18 +287,20 @@ export const HomePage: React.FC = () => {
               <div className="stat-label">Items running low</div>
             </div>
           </button>
-          <button
-            type="button"
-            className="stat-card clickable-stat-card"
-            onClick={() => navigate("/billing")}
-            aria-label={`View ${stats.unbilledCount} items not yet invoiced`}
-          >
-            <div className="stat-icon"><Icon name="billing" size={26} /></div>
-            <div className="stat-content">
-              <div className="stat-value">{stats.unbilledCount}</div>
-              <div className="stat-label">Not yet invoiced</div>
-            </div>
-          </button>
+          {canSeeBilling ? (
+            <button
+              type="button"
+              className="stat-card clickable-stat-card"
+              onClick={() => navigate("/billing")}
+              aria-label={`View ${stats.unbilledCount} items not yet invoiced`}
+            >
+              <div className="stat-icon"><Icon name="billing" size={26} /></div>
+              <div className="stat-content">
+                <div className="stat-value">{stats.unbilledCount}</div>
+                <div className="stat-label">Not yet invoiced</div>
+              </div>
+            </button>
+          ) : null}
           {!stats.hasStockOnHand && (
             <button
               type="button"
@@ -367,120 +373,124 @@ export const HomePage: React.FC = () => {
           )}
         </div>
 
-        <div className="chart-panel home-waiting-panel">
-          <h3>Waiting to be invoiced</h3>
-          {statsError ? (
-            <EmptyState
-              title="Couldn't load what's waiting to be invoiced"
-              error
-              primaryLabel="Retry dashboard data"
-              onPrimary={() => void loadDashboardStats()}
-            />
-          ) : stats.waitingClients.length > 0 ? (
-            <>
-              <ul className="home-list" aria-label="Clients with charges waiting to be invoiced">
-                {stats.waitingClients.map((client) => (
-                  <li key={client.key} className="home-list-row">
-                    <div className="home-list-main">
-                      <strong>{client.name}</strong>
-                      <span className="home-list-sub">
-                        {client.count} {client.count === 1 ? "charge" : "charges"} not yet invoiced
-                      </span>
-                    </div>
-                    <span className="home-list-amount">{formatCurrency(client.net)}</span>
-                  </li>
-                ))}
-              </ul>
-              {stats.waitingClientsHidden > 0 && (
-                <p className="home-list-more">and {stats.waitingClientsHidden} more clients.</p>
-              )}
-              <p className="home-list-more">
-                <Link to="/billing">Go to Billing to invoice</Link>
-              </p>
-            </>
-          ) : (
-            <div className="empty-state">Nothing is waiting to be invoiced.</div>
-          )}
-        </div>
+        {canSeeBilling ? (
+          <div className="chart-panel home-waiting-panel">
+            <h3>Waiting to be invoiced</h3>
+            {statsError ? (
+              <EmptyState
+                title="Couldn't load what's waiting to be invoiced"
+                error
+                primaryLabel="Retry dashboard data"
+                onPrimary={() => void loadDashboardStats()}
+              />
+            ) : stats.waitingClients.length > 0 ? (
+              <>
+                <ul className="home-list" aria-label="Clients with charges waiting to be invoiced">
+                  {stats.waitingClients.map((client) => (
+                    <li key={client.key} className="home-list-row">
+                      <div className="home-list-main">
+                        <strong>{client.name}</strong>
+                        <span className="home-list-sub">
+                          {client.count} {client.count === 1 ? "charge" : "charges"} not yet invoiced
+                        </span>
+                      </div>
+                      <span className="home-list-amount">{formatCurrency(client.net)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {stats.waitingClientsHidden > 0 && (
+                  <p className="home-list-more">and {stats.waitingClientsHidden} more clients.</p>
+                )}
+                <p className="home-list-more">
+                  <Link to="/billing">Go to Billing to invoice</Link>
+                </p>
+              </>
+            ) : (
+              <div className="empty-state">Nothing is waiting to be invoiced.</div>
+            )}
+          </div>
+        ) : null}
       </div>
 
-      <div className="charts-row">
-        <div className="chart-panel">
-          <h3>Overdue invoices</h3>
-          {invoicesError ? (
-            <EmptyState
-              title="Couldn't load overdue invoices"
-              body={invoicesError}
-              error
-              primaryLabel="Retry invoices"
-              onPrimary={() => void refreshInvoices()}
-            />
-          ) : stats.overdueInvoices.length > 0 ? (
-            <div className="overdue-invoices-section">
-              <div className="overdue-summary">
-                <div className="overdue-stat">
-                  <span className="overdue-label">Total overdue:</span>
-                  <span className="overdue-amount">{formatCurrency(stats.overdueTotal)}</span>
+      {canSeeBilling ? (
+        <div className="charts-row">
+          <div className="chart-panel">
+            <h3>Overdue invoices</h3>
+            {invoicesError ? (
+              <EmptyState
+                title="Couldn't load overdue invoices"
+                body={invoicesError}
+                error
+                primaryLabel="Retry invoices"
+                onPrimary={() => void refreshInvoices()}
+              />
+            ) : stats.overdueInvoices.length > 0 ? (
+              <div className="overdue-invoices-section">
+                <div className="overdue-summary">
+                  <div className="overdue-stat">
+                    <span className="overdue-label">Total overdue:</span>
+                    <span className="overdue-amount">{formatCurrency(stats.overdueTotal)}</span>
+                  </div>
+                  <div className="overdue-stat">
+                    <span className="overdue-label">Count:</span>
+                    <span className="overdue-count">{stats.overdueCount}</span>
+                  </div>
                 </div>
-                <div className="overdue-stat">
-                  <span className="overdue-label">Count:</span>
-                  <span className="overdue-count">{stats.overdueCount}</span>
-                </div>
-              </div>
-              <div className="overdue-invoices-list">
-                <table className="inventory-table">
-                  <thead>
-                    <tr>
-                      <th>Invoice #</th>
-                      <th>Client</th>
-                      <th>Due date</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stats.overdueInvoices.map((invoice) => (
-                      <tr key={invoice.id} className="overdue-row">
-                        <td>#{invoice.invoiceNumber}</td>
-                        <td>{invoice.clientName}</td>
-                        <td>
-                          {invoice.dueDateLabel}
-                          <span className="days-overdue"> ({invoice.daysOverdue} days)</span>
-                        </td>
-                        <td className="amount-cell">{formatCurrency(invoice.total)}</td>
-                        <td>
-                          <span className="status-badge overdue-badge">
-                            {invoice.status.toUpperCase()}
-                          </span>
-                        </td>
+                <div className="overdue-invoices-list">
+                  <table className="inventory-table">
+                    <thead>
+                      <tr>
+                        <th>Invoice #</th>
+                        <th>Client</th>
+                        <th>Due date</th>
+                        <th>Amount</th>
+                        <th>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {stats.overdueInvoices.map((invoice) => (
+                        <tr key={invoice.id} className="overdue-row">
+                          <td>#{invoice.invoiceNumber}</td>
+                          <td>{invoice.clientName}</td>
+                          <td>
+                            {invoice.dueDateLabel}
+                            <span className="days-overdue"> ({invoice.daysOverdue} days)</span>
+                          </td>
+                          <td className="amount-cell">{formatCurrency(invoice.total)}</td>
+                          <td>
+                            <span className="status-badge overdue-badge">
+                              {invoice.status.toUpperCase()}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {stats.invalidOverdueDateCount > 0 && (
+                  <p className="empty-state">
+                    {stats.invalidOverdueDateCount} invoice
+                    {stats.invalidOverdueDateCount === 1 ? "" : "s"} with invalid due date
+                    {stats.invalidOverdueDateCount === 1 ? " was" : " were"} skipped.
+                  </p>
+                )}
               </div>
-              {stats.invalidOverdueDateCount > 0 && (
-                <p className="empty-state">
-                  {stats.invalidOverdueDateCount} invoice
-                  {stats.invalidOverdueDateCount === 1 ? "" : "s"} with invalid due date
-                  {stats.invalidOverdueDateCount === 1 ? " was" : " were"} skipped.
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="empty-state">
-              No overdue invoices
-              {stats.invalidOverdueDateCount > 0 && (
-                <>
-                  {" "}
-                  {stats.invalidOverdueDateCount} invoice
-                  {stats.invalidOverdueDateCount === 1 ? "" : "s"} with invalid due date
-                  {stats.invalidOverdueDateCount === 1 ? " was" : " were"} skipped.
-                </>
-              )}
-            </div>
-          )}
+            ) : (
+              <div className="empty-state">
+                No overdue invoices
+                {stats.invalidOverdueDateCount > 0 && (
+                  <>
+                    {" "}
+                    {stats.invalidOverdueDateCount} invoice
+                    {stats.invalidOverdueDateCount === 1 ? "" : "s"} with invalid due date
+                    {stats.invalidOverdueDateCount === 1 ? " was" : " were"} skipped.
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 };

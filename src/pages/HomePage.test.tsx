@@ -356,6 +356,37 @@ describe("HomePage", () => {
     });
   });
 
+  describe("for someone who can't see prices or billing (Housekeeper)", () => {
+    beforeEach(() => {
+      mockUseAuth.mockReturnValue({
+        user: {
+          teamRole: "housekeeper",
+          allowedPropertyIds: null,
+          allowedPages: ["home", "inventory"],
+          permissions: { canSeeMoney: false, canWrite: true },
+        },
+      });
+      listLowStockMock.mockResolvedValue([toiletPaperLow()]);
+      getAllSkusMock.mockResolvedValue([tp24]);
+    });
+
+    it("still shows what is running low, but no money, invoicing or billing links", async () => {
+      renderHomePage();
+      expect(await screen.findByText("Toilet paper")).toBeInTheDocument();
+      expect(screen.queryByText(/waiting to be invoiced/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/not yet invoiced/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/overdue/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /billing/i })).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/\$\d/);
+    });
+
+    it("never asks the server for unbilled charges", async () => {
+      renderHomePage();
+      await screen.findByText("Toilet paper");
+      expect(listUnbilledMock).not.toHaveBeenCalled();
+    });
+  });
+
   it("uses plain-language words, not developer or accounting jargon", async () => {
     listLowStockMock.mockResolvedValue([toiletPaperLow()]);
     listUnbilledMock.mockResolvedValue([unbilledLine("a", "Alder Co", "10", "l1")]);

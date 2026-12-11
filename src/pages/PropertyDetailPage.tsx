@@ -24,6 +24,7 @@ import { propertySupplyItemsApi } from "../services/propertySupplyItemsApi";
 import { formatCurrency, formatPercent, formatQty } from "../utils/format";
 import { unitWord } from "../utils/units";
 import { useAuth } from "../contexts/useAuth";
+import { usePermissions } from "../hooks/usePermissions";
 import {
   ActionMenu,
   Badge,
@@ -90,7 +91,8 @@ export const PropertyDetailPage: React.FC = () => {
   const property = getPropertyById(id);
   const isArchived = Boolean(property?.archivedAt);
   const canManageProperty = canWrite && !isArchived;
-  const canManagePropertySettings = canWrite && user?.teamRole === "owner";
+  const { canManageProperties, canSeeBilling } = usePermissions();
+  const canManagePropertySettings = canWrite && canManageProperties;
 
   const canAccessProperty = useMemo(() => {
     if (!property || !user) return false;
@@ -111,7 +113,8 @@ export const PropertyDetailPage: React.FC = () => {
       const [locs, reps, unbilled, usual] = await Promise.all([
         stockLocationsApi.getAll(),
         replenishmentApi.list({ limit: 200, propertyId: id }),
-        replenishmentApi.listUnbilled(),
+        // People who can't see charges (Housekeepers) don't ask for them.
+        canSeeBilling ? replenishmentApi.listUnbilled() : Promise.resolve([] as UnbilledLine[]),
         propertySupplyItemsApi.listByProperty(id),
       ]);
       setStockLocations(locs);
@@ -124,7 +127,7 @@ export const PropertyDetailPage: React.FC = () => {
       setUnbilledLines([]);
       setUsualItems([]);
     }
-  }, [id]);
+  }, [id, canSeeBilling]);
 
   useEffect(() => {
     clientsApi.getAll().then(setClients).catch(() => setClients([]));
@@ -355,70 +358,72 @@ export const PropertyDetailPage: React.FC = () => {
 
       {tab === "overview" ? (
         <>
-          <Card>
-            <SectionHeader
-              title={`Not yet invoiced (${propertyUnbilled.length})`}
-              description="Charges are items sent here. Credits are items returned."
-              compact
-              actions={
-                <Link to={`/billing?propertyId=${property.id}`} className="property-inline-link">
-                  View on Billing
-                </Link>
-              }
-            />
-            {propertyUnbilled.length === 0 ? (
-              <EmptyState
-                title="Nothing to bill yet"
-                body={canManageProperty ? "Stock you send to this property shows up here until it's invoiced." : undefined}
-                primaryLabel={canManageProperty ? "Send stock" : undefined}
-                onPrimary={canManageProperty ? () => setShowReplenishModal(true) : undefined}
+          {canSeeBilling ? (
+            <Card>
+              <SectionHeader
+                title={`Not yet invoiced (${propertyUnbilled.length})`}
+                description="Charges are items sent here. Credits are items returned."
+                compact
+                actions={
+                  <Link to={`/billing?propertyId=${property.id}`} className="property-inline-link">
+                    View on Billing
+                  </Link>
+                }
               />
-            ) : (
-              <>
-                <p className="property-unbilled-summary">
-                  Charges {formatCurrency(unbilledTotals.charges)} · Credits {formatCurrency(unbilledTotals.credits)} · Net{" "}
-                  {formatCurrency(unbilledTotals.net)}
-                </p>
-                <div className="table-wrapper">
-                  <table className="inventory-table">
-                    <thead>
-                      <tr>
-                        <th>Type</th>
-                        <th>Item</th>
-                        <th>Quantity</th>
-                        <th>Amount</th>
-                        <th>Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {propertyUnbilled.map((line) => {
-                        const qty = Number(line.baseQtyDeployed) || 0;
-                        return (
-                          <tr key={line.id}>
-                            <td>{line.isCredit ? "Credit" : "Charge"}</td>
-                            <td>{line.supplyItem?.name || line.sku?.name || "—"}</td>
-                            <td>
-                              {formatQty(qty)} {unitWord(unitCodeOf(line.supplyItemId), qty)}
-                            </td>
-                            <td
-                              className={
-                                line.isCredit
-                                  ? "property-unbilled-amount property-unbilled-amount-credit"
-                                  : "property-unbilled-amount"
-                              }
-                            >
-                              {formatCurrency(line.billBackAmount)}
-                            </td>
-                            <td>{new Date(line.createdAt).toLocaleDateString()}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </Card>
+              {propertyUnbilled.length === 0 ? (
+                <EmptyState
+                  title="Nothing to bill yet"
+                  body={canManageProperty ? "Stock you send to this property shows up here until it's invoiced." : undefined}
+                  primaryLabel={canManageProperty ? "Send stock" : undefined}
+                  onPrimary={canManageProperty ? () => setShowReplenishModal(true) : undefined}
+                />
+              ) : (
+                <>
+                  <p className="property-unbilled-summary">
+                    Charges {formatCurrency(unbilledTotals.charges)} · Credits {formatCurrency(unbilledTotals.credits)} · Net{" "}
+                    {formatCurrency(unbilledTotals.net)}
+                  </p>
+                  <div className="table-wrapper">
+                    <table className="inventory-table">
+                      <thead>
+                        <tr>
+                          <th>Type</th>
+                          <th>Item</th>
+                          <th>Quantity</th>
+                          <th>Amount</th>
+                          <th>Date</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {propertyUnbilled.map((line) => {
+                          const qty = Number(line.baseQtyDeployed) || 0;
+                          return (
+                            <tr key={line.id}>
+                              <td>{line.isCredit ? "Credit" : "Charge"}</td>
+                              <td>{line.supplyItem?.name || line.sku?.name || "—"}</td>
+                              <td>
+                                {formatQty(qty)} {unitWord(unitCodeOf(line.supplyItemId), qty)}
+                              </td>
+                              <td
+                                className={
+                                  line.isCredit
+                                    ? "property-unbilled-amount property-unbilled-amount-credit"
+                                    : "property-unbilled-amount"
+                                }
+                              >
+                                {formatCurrency(line.billBackAmount)}
+                              </td>
+                              <td>{new Date(line.createdAt).toLocaleDateString()}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </Card>
+          ) : null}
 
           <Card>
             <SectionHeader title="Recent moves" compact />

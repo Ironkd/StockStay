@@ -39,6 +39,7 @@ Build-time only (`VITE_*`). Redeploy the frontend after changing these.
 |----------|----------|---------|
 | `VITE_API_BASE_URL` | **Yes** | API base including `/api` (e.g. `http://localhost:3000/api`, staging Railway `…/api`) |
 | `VITE_GOOGLE_MAPS_API_KEY` | No | Google address autocomplete (Maps JavaScript API + **Places API (New)**); omit → manual address fields. Frontend host only (Vercel), never Railway. Must be set for **each** Vercel environment: Production, Preview, Development **and the custom `staging` environment**. Setup and troubleshooting: `ADDRESS_AUTOCOMPLETE_SETUP.md` |
+| `VITE_ENABLE_MULTI_TEAM` | No | Set to `true` to always show the teams list and "Create team" in Settings. By default they appear only for someone who belongs to more than one team (the data model is unchanged either way) |
 | `VITE_UMAMI_SCRIPT_URL` | No* | Umami Cloud script URL (e.g. `https://cloud.umami.is/script.js`) |
 | `VITE_UMAMI_WEBSITE_ID` | No* | Umami website id |
 
