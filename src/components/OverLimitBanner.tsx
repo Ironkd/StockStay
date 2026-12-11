@@ -59,8 +59,8 @@ export const OverLimitBanner: React.FC<Props> = ({ teamKey }) => {
           Your {limits.effectivePlan} plan is over limit for {over.join(", ")}. Existing data is
           kept; you can&apos;t create more of those until you upgrade or reduce usage.
         </span>
-        <Link to="/settings" className="plan-over-limit-cta">
-          Upgrade in Settings
+        <Link to="/settings?tab=billing" className="plan-over-limit-cta">
+          Choose a plan
         </Link>
         <Link to="/pricing" className="plan-over-limit-cta secondary">
           View pricing

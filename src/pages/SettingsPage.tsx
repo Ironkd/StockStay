@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { PlanPicker } from "../components/billing/PlanPicker";
 import { useAuth } from "../contexts/useAuth";
 import { useToast } from "../contexts/useToast";
 import { sendContactMessage, CONTACT_SENT_MESSAGE } from "../services/contactApi";
@@ -61,6 +62,7 @@ type AccessFormState = {
 };
 
 type SettingsTab = "profile" | "organization" | "billing" | "client-facing" | "support";
+const SETTINGS_TABS: SettingsTab[] = ["profile", "organization", "billing", "client-facing", "support"];
 
 type TransferOption = {
   key: string;
@@ -134,7 +136,15 @@ export const SettingsPage: React.FC = () => {
   const [teamData, setTeamData] = useState<TeamData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
+  // Upgrade prompts link here: /settings?tab=billing&plan=pro&period=annual (and Stripe returns with ?checkout=…)
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab") as SettingsTab | null;
+  const planParam = searchParams.get("plan");
+  const periodParam = searchParams.get("period");
+  const checkoutParam = searchParams.get("checkout");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(
+    tabParam && SETTINGS_TABS.includes(tabParam) ? tabParam : checkoutParam ? "billing" : "profile"
+  );
   const [confirmAction, setConfirmAction] = useState<
     | { type: "revoke"; invitation: TeamInvitationInfo }
     | { type: "remove"; member: TeamMemberInfo }
@@ -171,7 +181,6 @@ export const SettingsPage: React.FC = () => {
   const [editError, setEditError] = useState<string | null>(null);
 
   const [billingLoading, setBillingLoading] = useState(false);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [extraUserSlotsLoading, setExtraUserSlotsLoading] = useState(false);
   const [extraUserSlotsError, setExtraUserSlotsError] = useState<string | null>(null);
 
@@ -396,17 +405,6 @@ export const SettingsPage: React.FC = () => {
       }
     } finally {
       setBillingLoading(false);
-    }
-  };
-
-  const handleUpgrade = async () => {
-    setCheckoutLoading(true);
-    try {
-      const { url } = await teamApi.createCheckoutSession({ plan: "pro", billingPeriod: "monthly" });
-      window.location.href = url;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn’t start checkout. Please try again.");
-      setCheckoutLoading(false);
     }
   };
 
@@ -1434,18 +1432,31 @@ export const SettingsPage: React.FC = () => {
                         {billingLoading ? "Opening..." : "Manage subscription"}
                       </Button>
                     ) : null}
-                    {team.effectivePlan === "free" || team.effectivePlan === "starter" ? (
-                      <Button
-                        type="button"
-                        disabled={checkoutLoading}
-                        onClick={() => {
-                          void handleUpgrade();
-                        }}
-                      >
-                        {checkoutLoading ? "Redirecting..." : "Upgrade to Pro"}
-                      </Button>
-                    ) : null}
                   </div>
+                  {checkoutParam === "success" ? (
+                    <p className="form-banner success" role="status">
+                      Thanks! Your subscription is being set up. Your plan updates within a minute or so; refresh if it
+                      doesn’t.
+                    </p>
+                  ) : null}
+                  {checkoutParam === "cancelled" ? (
+                    <p className="form-banner" role="status">
+                      Checkout was cancelled. You haven’t been charged.
+                    </p>
+                  ) : null}
+                  <PlanPicker
+                    team={team}
+                    initialPlan={planParam === "starter" || planParam === "pro" ? planParam : null}
+                    initialPeriod={periodParam === "annual" || periodParam === "monthly" ? periodParam : null}
+                    onChanged={loadTeam}
+                    onManageSubscription={
+                      team.billingPortalAvailable
+                        ? () => {
+                            void handleManageSubscription();
+                          }
+                        : undefined
+                    }
+                  />
                   {team.effectiveMaxUsers != null ? (
                     <div className="stats-list">
                       <div className="stat-item">

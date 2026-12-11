@@ -1,4 +1,4 @@
-# Stripe Billing Setup (StockStay Pro)
+# Stripe Billing Setup (Stock Stay Starter and Pro)
 
 This guide walks you through configuring Stripe so "Upgrade to Pro" and subscription management work.
 
@@ -57,16 +57,16 @@ Stripe will call your server when a subscription is created, updated, or cancele
    STRIPE_WEBHOOK_SECRET=whsec_xxxx
    ```
 
-## 4. How many price IDs? (1 vs 4)
+## 4. Price IDs: one per plan and billing period
 
-- **Minimum:** You need **one** price ID: `STRIPE_PRO_PRICE_ID` (Pro monthly). That’s enough for "Upgrade to Pro" and the Pricing page monthly option.
-- **Optional – 4 price IDs:** If you want **Starter** and **Pro**, each with **monthly** and **annual** billing, create four prices in Stripe and set all four in `.env`:
-  - `STRIPE_PRO_PRICE_ID` – Pro monthly  
-  - `STRIPE_PRO_ANNUAL_PRICE_ID` – Pro annual  
-  - `STRIPE_STARTER_PRICE_ID` – Starter monthly  
-  - `STRIPE_STARTER_ANNUAL_PRICE_ID` – Starter annual  
+Create a recurring price in Stripe for each option you sell (amounts must match `plan-limits.json`: Starter $18/month, $180/year; Pro $39/month, $390/year) and set:
 
-The app uses the Pricing page toggle (Monthly/Annual) and the plan (Pro or Starter) to pick the right price. If an annual price isn’t set, it falls back to the monthly price for that plan.
+- `STRIPE_STARTER_PRICE_ID` – Starter monthly
+- `STRIPE_STARTER_ANNUAL_PRICE_ID` – Starter yearly
+- `STRIPE_PRO_PRICE_ID` – Pro monthly
+- `STRIPE_PRO_ANNUAL_PRICE_ID` – Pro yearly
+
+The customer chooses the plan and Monthly/Yearly in **Settings → Billing & Plan** before Checkout. There is **no fallback**: an option with no price is shown as "Not available yet" and the API refuses it (it never quietly bills monthly instead of yearly, or Pro instead of Starter). Set only the ones you want to sell. Test mode and live mode have different price ids, so each environment needs its own.
 
 ## 4b. Extra user add-on ($5/user/month)
 
@@ -89,14 +89,11 @@ Starter (3 users) and Pro (5 users) can add extra user slots at **$5/month per s
 
 ## 5. Free trial (Pro and Starter) → then auto-charge
 
-**Default behavior:** Every new subscription (Pro or Starter) gets a **14-day free trial**. The customer enters their card at checkout; Stripe does not charge until day 15, then bills monthly (or annually) as usual.
+**Default behavior:** a customer's first subscription (Pro or Starter) gets a free trial whose length is `trialDays` in `plan-limits.json` (14 days). The customer enters their card at checkout; Stripe does not charge until the trial ends, then bills monthly (or yearly) as usual.
 
-- **Pro:** "Start Free Trial" on Pricing (or "Upgrade to Pro" in Settings) → Stripe Checkout with 14-day trial → after 14 days Stripe charges the monthly (or annual) price.
-- **Starter:** "Start Free Trial" on Pricing → same 14-day trial, then Stripe charges the Starter price.
+The trial length is decided **on the server**, never by the browser: someone who has had a Stripe subscription before gets no second trial, and someone partway through an app trial gets only the days they have left.
 
-To **charge immediately** (no trial), the frontend can send `stripeTrialDays: 0` when creating the checkout session.
-
-**Optional – app-only trial (no card):** The app also supports a separate "Start 14-day Pro trial" at signup (no Stripe, no card). That is independent of the Stripe trial above.
+**Optional – app-only trial (no card):** the API also supports `POST /api/team/start-trial` (no Stripe, no card). That is independent of the Stripe trial above.
 
 ## 6. Environment summary
 
@@ -104,15 +101,18 @@ In `server/.env` you should have:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `STRIPE_SECRET_KEY` | Yes (for billing) | Secret key from Stripe Dashboard. |
-| `STRIPE_PRO_PRICE_ID` | Yes (for checkout) | Price ID for Pro (monthly). |
-| `STRIPE_WEBHOOK_SECRET` | Yes (for sync) | Webhook signing secret (CLI for dev, Dashboard for prod). |
-| `STRIPE_PRO_ANNUAL_PRICE_ID` | No | Pro annual price (if you offer annual). |
-| `STRIPE_STARTER_PRICE_ID` | No | Starter monthly (if you offer Starter). |
-| `STRIPE_STARTER_ANNUAL_PRICE_ID` | No | Starter annual (if you offer Starter annual). |
+| `APP_ENV` | Yes (deployed) | `local`, `staging` or `production`. Decides which Stripe mode is allowed (below). |
+| `STRIPE_SECRET_KEY` | Yes (for billing) | `sk_test_…` for local/staging, `sk_live_…` for production. **A key of the wrong mode stops the server at startup.** |
+| `STRIPE_WEBHOOK_SECRET` | Yes (for sync) | Webhook signing secret of the same mode (CLI for dev, Dashboard for staging/prod). |
+| `STRIPE_STARTER_PRICE_ID` | For Starter | Starter monthly. |
+| `STRIPE_STARTER_ANNUAL_PRICE_ID` | For yearly Starter | Starter yearly. |
+| `STRIPE_PRO_PRICE_ID` | For Pro | Pro monthly. |
+| `STRIPE_PRO_ANNUAL_PRICE_ID` | For yearly Pro | Pro yearly. |
 | `STRIPE_EXTRA_USER_PRICE_ID` | No | Extra user add-on ($5/mo per slot). Required for add/remove extra user slots in Settings. |
 
-Without the first three, "Upgrade to Pro" will return a "Billing is not configured" style error. Without `STRIPE_EXTRA_USER_PRICE_ID`, extra user slot changes will fail with a configuration error.
+**Stripe mode follows `APP_ENV`** (`stripeConfig.js`): `production` accepts only live keys; `staging`/`local` accept only test keys. On a mismatch the server prints `FATAL: …` (never the key) and exits; as a second guard the Stripe client is not created, so checkout/portal/plan changes return 503. On staging and local the app shows "Test mode: … card 4242 4242 4242 4242" above the plan picker (`GET /api/billing/config` → `testMode`).
+
+Without the key and at least one price, the plan picker shows "Not available yet" and the billing endpoints return a "Billing is not configured" 503. Without `STRIPE_EXTRA_USER_PRICE_ID`, extra user slot changes will fail with a configuration error.
 
 ## 7. Database migration
 
@@ -127,9 +127,12 @@ npx prisma migrate deploy
 
 ## 8. Flow overview
 
-- **Manage subscription**: In Settings, team owners click "Manage subscription" → backend ensures a Stripe Customer exists, then opens Stripe’s Customer Portal. In the portal users can subscribe (Pro monthly/annual, Starter), change billing (monthly ↔ yearly), cancel, or downgrade.
-- **Webhook**: Stripe sends `customer.subscription.created/updated/deleted` to `/api/billing/webhook`. The server updates the team’s `plan`, `maxWarehouses`, `billingInterval`, and Stripe-related fields.
-- **Checkout** (Pricing/signup): Direct Checkout links still work for trials and Pricing page; the main in-app flow is via the Customer Portal.
+- **Choose a plan**: every upgrade prompt opens Settings → Billing & Plan (`/settings?tab=billing&plan=pro&period=annual`). The owner picks Starter or Pro and Monthly or Yearly.
+  - **No subscription yet** → `POST /api/billing/create-checkout-session` `{ plan, billingPeriod }` → Stripe Checkout (with the trial) → back to Settings.
+  - **Already subscribed** → `POST /api/billing/change-plan` `{ plan, billingPeriod }` swaps the plan price on the same subscription (prorated). Going from Pro to Starter trims extra users above Starter's maximum. Nothing to enter on Stripe, no second subscription.
+  - **Back to Free** → cancel in **Manage subscription** (Stripe customer portal).
+- **Manage subscription**: opens Stripe's Customer Portal (payment method, invoices, cancel). Portal settings are per mode: save a configuration in Test mode for staging and in Live mode for production.
+- **Webhook**: Stripe sends `customer.subscription.created/updated/deleted` to `/api/billing/webhook`. The server updates the organization's `plan`, `maxProperties`, `extraUserSlots`, `billingInterval` and Stripe fields. The plan is read from the price on the subscription (so a change made in the portal is correct), with the `plan` metadata as fallback.
 
 ## 8b. Customer Portal configuration (monthly/yearly, cancel, downgrade)
 
@@ -145,5 +148,7 @@ After saving, opening "Manage subscription" from the app will show these options
 ## 9. Testing
 
 - Use **test mode** keys (`sk_test_...`, `price_...` from test mode) and Stripe test cards (e.g. `4242 4242 4242 4242`).
-- After a test subscription is created, check the Team row in the DB: `plan` should be `pro`, `maxWarehouses` should be 10, `stripeCustomerId` and `stripeSubscriptionId` should be set.
-- Cancel the subscription in the Customer Portal or in the Stripe Dashboard; the webhook should set the team back to `plan: free`, `maxWarehouses: 1`.
+- After a test subscription is created, check the Organization row in the DB: `plan` should be the plan you picked, `maxProperties` 3 (Starter) or 10 (Pro), `billingInterval` `month` or `year`, `stripeCustomerId` and `stripeSubscriptionId` set.
+- Change plan in Settings (upgrade, downgrade, Monthly ↔ Yearly) and check the same subscription id now has the new price in the Stripe Dashboard.
+- Cancel the subscription in the Customer Portal or in the Stripe Dashboard; the webhook should set the organization back to `plan: free`, `maxProperties: 1`.
+- Test cards: `4242 4242 4242 4242` succeeds, `4000 0000 0000 0002` declines, `4000 0025 0000 3155` asks for 3-D Secure (any future expiry, any CVC).

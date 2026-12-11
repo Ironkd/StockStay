@@ -253,11 +253,46 @@ This workspace is pinned to **Ironkd/StockStay only** (`gh repo set-default` + C
 7. After creating the webhook, open it → **Reveal** signing secret (`whsec_…`) → set Railway `STRIPE_WEBHOOK_SECRET`.
 8. Redeploy Railway staging after adding Stripe variables.
 
+**Webhook events to send** (staging and production): `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`.
+
+**Customer portal (separate in Test mode!)**: Stripe keeps the portal settings per mode. In **Test mode** go to **Settings → Billing → Customer portal** and save a configuration (allow cancelling; optionally list the Starter/Pro prices so customers can switch). Without it, "Manage subscription" fails on staging even though checkout works. Repeat in Live mode for production.
+
+**Prices to create in Test mode** (recurring, USD; amounts must match `server/plan-limits.json`, which today is Starter $18/month and $180/year, Pro $39/month and $390/year, extra user $5/month). Create all four plan prices if you want the monthly/yearly choice to work; an option without a price is greyed out in the app (it never falls back to another price).
+
+**Stripe mode is enforced from `APP_ENV`** (`server/stripeConfig.js`):
+
+| `APP_ENV` | Stripe key the server accepts | If the key is the other kind |
+| --- | --- | --- |
+| `production` | `sk_live_…` (or restricted `rk_live_…`) | Server refuses to start: `FATAL: STRIPE_SECRET_KEY is a TEST-mode key but APP_ENV=production requires Stripe LIVE mode.` |
+| `staging` | `sk_test_…` (or `rk_test_…`) | Server refuses to start: `FATAL: … LIVE-mode key but APP_ENV=staging requires Stripe TEST mode. Staging and local must never use live keys.` |
+| `local` / anything else | `sk_test_…` | Same refusal for live keys |
+
+With no `STRIPE_SECRET_KEY`, the server starts and billing is simply off ("Not available yet" in the plan picker). The key itself is never printed. If a mismatch somehow got past startup, checkout, portal and plan-change requests return 503 and never reach Stripe. The startup log prints `💳 Stripe: TEST mode` / `LIVE mode`, and `GET /api/billing/config` returns `testMode` so the app shows **"Test mode: … card 4242 4242 4242 4242"** above the plan picker on staging (and not on production).
+
+**What Neil / David must set in Railway (variable NAMES only; get the values from Stripe, never commit or paste them in chat):**
+
+| Variable | Staging (Test mode) | Production (Live mode) |
+| --- | --- | --- |
+| `APP_ENV` | `staging` | `production` |
+| `STRIPE_SECRET_KEY` | the `sk_test_…` key | the `sk_live_…` key |
+| `STRIPE_WEBHOOK_SECRET` | `whsec_…` of the **staging** endpoint (Test mode) | `whsec_…` of the **production** endpoint (Live mode) |
+| `STRIPE_STARTER_PRICE_ID` | Test-mode Starter monthly | Live-mode Starter monthly |
+| `STRIPE_STARTER_ANNUAL_PRICE_ID` | Test-mode Starter yearly | Live-mode Starter yearly |
+| `STRIPE_PRO_PRICE_ID` | Test-mode Pro monthly | Live-mode Pro monthly |
+| `STRIPE_PRO_ANNUAL_PRICE_ID` | Test-mode Pro yearly | Live-mode Pro yearly |
+| `STRIPE_EXTRA_USER_PRICE_ID` | Test-mode extra user ($5/month) | Live-mode extra user |
+
+Price ids differ between Test and Live mode, so staging and production must not share any of these values.
+
+**Testing a plan change on staging:** sign in as an account owner → Settings → **Billing & Plan** → pick a plan and Monthly/Yearly → pay with `4242 4242 4242 4242`, any future expiry, any CVC (other Stripe test cards: `4000 0000 0000 0002` declines, `4000 0025 0000 3155` asks for 3-D Secure). Back in the app, change plan again (upgrade, downgrade, Monthly ↔ Yearly) — this updates the same subscription and needs no new card.
+
 **Done when:** Staging Railway has test Stripe keys and a webhook pointing at the **staging** API (not production).
 
 - [ ] Stripe Test mode keys on Railway staging  
 - [ ] Webhook URL is the staging API  
-- [ ] Price IDs set  
+- [ ] Price IDs set (Starter + Pro, monthly + yearly)  
+- [ ] Customer portal saved in Test mode  
+- [ ] Staging log shows `💳 Stripe: TEST mode` and the app shows the test-card hint  
 
 ---
 

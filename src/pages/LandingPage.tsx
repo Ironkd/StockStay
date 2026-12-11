@@ -3,6 +3,8 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../contexts/useAuth";
 import { sendContactMessage, CONTACT_SENT_MESSAGE } from "../services/contactApi";
 import { fetchPlansConfig } from "../services/plansApi";
+import { PricingTable } from "../components/billing/PricingTable";
+import type { BillingPeriod } from "../lib/plans";
 import { Icon } from "../components/ui/Icon";
 import { Modal } from "../components/ui/Modal";
 import { FormField } from "../components/ui/FormField";
@@ -13,12 +15,13 @@ import type { PlansConfig } from "../types";
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [billingPeriod, setBillingPeriod] = React.useState<'monthly' | 'annual'>('monthly');
+  const [billingPeriod, setBillingPeriod] = React.useState<BillingPeriod>("monthly");
   const [supportOpen, setSupportOpen] = React.useState(false);
   const [supportForm, setSupportForm] = React.useState({ name: "", email: "", message: "" });
   const [supportSending, setSupportSending] = React.useState(false);
   const [supportResult, setSupportResult] = React.useState<{ ok: boolean; message: string } | null>(null);
   const [plansConfig, setPlansConfig] = React.useState<PlansConfig | null>(null);
+  const [plansError, setPlansError] = React.useState(false);
 
   // If user is already logged in, redirect to dashboard
   React.useEffect(() => {
@@ -30,12 +33,11 @@ export const LandingPage: React.FC = () => {
   React.useEffect(() => {
     fetchPlansConfig()
       .then(setPlansConfig)
-      .catch(() => setPlansConfig(null));
+      .catch(() => {
+        setPlansConfig(null);
+        setPlansError(true);
+      });
   }, []);
-
-  const free = plansConfig?.plans.free;
-  const starter = plansConfig?.plans.starter;
-  const pro = plansConfig?.plans.pro;
 
   const handleGetStarted = () => {
     navigate("/login?mode=signup");
@@ -93,7 +95,7 @@ export const LandingPage: React.FC = () => {
             </p>
             <div className="hero-cta">
               <button onClick={handleGetStarted} className="cta-button primary">
-                Start free trial
+                Get started free
               </button>
               <button onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })} className="cta-button secondary">
                 Demo
@@ -189,141 +191,43 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Pricing Section */}
+      {/* Pricing Section: every number comes from the live plan config (GET /api/plans) */}
       <section id="pricing" className="landing-pricing">
         <div className="landing-container">
           <h2 className="section-title">Simple, transparent pricing</h2>
           <p className="section-subtitle">
-            {free
-              ? `Free: ${free.maxProperties} property, ${free.maxUsers} user, ${free.maxSupplyItems} item types. Starter and Pro add more capacity.`
-              : "Free, Starter, and Pro plans for teams of all sizes."}
+            {plansConfig
+              ? `Start free. Starter and Pro add more properties, people and storage${
+                  plansConfig.trialDays ? `, and come with a ${plansConfig.trialDays}-day free trial` : ""
+                }.`
+              : "Free, Starter and Pro plans for teams of all sizes."}
           </p>
 
-          {/* Billing Toggle */}
-          <div className="billing-toggle">
-            <button 
-              className={`billing-option ${billingPeriod === 'monthly' ? 'active' : ''}`}
-              onClick={() => setBillingPeriod('monthly')}
-            >
-              Monthly
-            </button>
-            <button 
-              className={`billing-option ${billingPeriod === 'annual' ? 'active' : ''}`}
-              onClick={() => setBillingPeriod('annual')}
-            >
-              Annual <span className="savings-badge">Save 17%</span>
-            </button>
-          </div>
-
-          <div className="pricing-grid">
-            {/* Free Plan */}
-            <div className="pricing-card">
-              <div className="pricing-header">
-                <div className="plan-icon"><Icon name="stock" size={22} /></div>
-                <h3>{free?.name || "Free"}</h3>
-                <div className="pricing-price">
-                  <span className="price-amount">${free?.monthlyPrice ?? 0}</span>
-                  <span className="price-period"> forever</span>
-                </div>
-              </div>
-              <ul className="pricing-features">
-                {(free?.marketingFeatures || [
-                  "1 property",
-                  "1 user (just you)",
-                  "Stock tracking",
-                  "1 storage location",
-                  "Up to 10 item types",
-                  "Up to 15 brands & sizes",
-                  "No credit card required",
-                ]).map((line) => (
-                  <li key={line}><Icon name="check" size={14} /> {line}</li>
-                ))}
-              </ul>
-              <button onClick={handleGetStarted} className="pricing-button">
-                Get started free
-              </button>
-            </div>
-
-            {/* Starter Plan */}
-            <div className="pricing-card featured">
-              <div className="pricing-badge"><Icon name="star" size={13} /> Most popular</div>
-              <div className="pricing-header">
-                <h3>{starter?.name || "Starter"}</h3>
-                <div className="pricing-price">
-                  {billingPeriod === 'monthly' ? (
-                    <>
-                      <span className="price-amount">${starter?.monthlyPrice ?? 18}</span>
-                      <span className="price-period"> / month</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="price-amount">${starter?.annualPrice ?? 180}</span>
-                      <span className="price-period"> / year</span>
-                    </>
-                  )}
-                </div>
-                {billingPeriod === 'annual' && starter && (
-                  <div className="annual-savings">
-                    Save ${(starter.monthlyPrice * 12) - starter.annualPrice}, 2 months free
-                  </div>
-                )}
-              </div>
-              <ul className="pricing-features">
-                {(starter?.marketingFeatures || [
-                  "3 properties",
-                  "3 users included",
-                  "Up to 2 extra users",
-                  "Everything in Free",
-                ]).map((line) => (
-                  <li key={line}><Icon name="check" size={14} /> {line}</li>
-                ))}
-              </ul>
-              <button onClick={handleGetStarted} className="pricing-button primary">
-                Start Starter plan
-              </button>
-            </div>
-
-            {/* Pro Plan */}
-            <div className="pricing-card">
-              <div className="pricing-header">
-                <div className="plan-icon"><Icon name="flame" size={22} /></div>
-                <h3>{pro?.name || "Pro"}</h3>
-                <p style={{ color: '#10b981', fontWeight: '600', fontSize: '14px', margin: '0 0 12px 0' }}>
-                  <Icon name="gift" size={15} /> Free 14 day trial
-                </p>
-                <div className="pricing-price">
-                  {billingPeriod === 'monthly' ? (
-                    <>
-                      <span className="price-amount">${pro?.monthlyPrice ?? 39}</span>
-                      <span className="price-period"> / month</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="price-amount">${pro?.annualPrice ?? 390}</span>
-                      <span className="price-period"> / year</span>
-                    </>
-                  )}
-                </div>
-                {billingPeriod === 'annual' && pro && (
-                  <div className="annual-savings">
-                    Save ${(pro.monthlyPrice * 12) - pro.annualPrice}, 2 months free
-                  </div>
-                )}
-              </div>
-              <ul className="pricing-features">
-                {(pro?.marketingFeatures || [
-                  "10 properties",
-                  "5 users included",
-                  "Everything in Starter",
-                ]).map((line) => (
-                  <li key={line}><Icon name="check" size={14} /> {line}</li>
-                ))}
-              </ul>
-              <button onClick={handleGetStarted} className="pricing-button">
-                Start free trial
-              </button>
-            </div>
-          </div>
+          {plansConfig ? (
+            <PricingTable
+              config={plansConfig}
+              period={billingPeriod}
+              onPeriodChange={setBillingPeriod}
+              renderAction={(plan) => (
+                <button
+                  onClick={handleGetStarted}
+                  className={`pricing-button ${plan.id === "starter" ? "primary" : ""}`}
+                >
+                  {plan.monthlyPrice === 0 ? "Get started free" : `Start with ${plan.name}`}
+                </button>
+              )}
+            />
+          ) : (
+            <p className="section-subtitle">
+              {plansError ? (
+                <>
+                  We couldn’t load the plans right now. <Link to="/pricing">See the pricing page</Link>.
+                </>
+              ) : (
+                "Loading plans…"
+              )}
+            </p>
+          )}
         </div>
       </section>
 
@@ -335,7 +239,7 @@ export const LandingPage: React.FC = () => {
             Join short-term rental hosts who've stopped using spreadsheets for supplies. Track your stock, bill owners, and stay on top of what each property uses in one place.
           </p>
           <button onClick={handleGetStarted} className="cta-button large">
-            Start your free trial
+            Get started free
           </button>
         </div>
       </section>

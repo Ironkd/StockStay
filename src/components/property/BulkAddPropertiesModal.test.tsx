@@ -111,7 +111,7 @@ describe("BulkAddPropertiesModal", () => {
 
     expect(createBulkMock).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("room for 1 more property");
-    expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+    expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/settings?tab=billing");
   });
 
   it("puts server row errors against the right row and keeps what was typed", async () => {

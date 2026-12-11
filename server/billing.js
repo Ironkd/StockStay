@@ -6,32 +6,69 @@
 
 import Stripe from "stripe";
 import { organizationOps, prisma, teamOps } from "./db.js";
-import { getPlanLimits } from "./trialManager.js";
+import { getPlanLimits, getTrialDays } from "./trialManager.js";
+import {
+  checkStripeKeyMode,
+  getBillingConfig,
+  getPriceIdForPlan,
+  getStripePriceIds,
+  planFromPriceId,
+} from "./stripeConfig.js";
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-const stripeProPriceId = process.env.STRIPE_PRO_PRICE_ID;
-const stripeProAnnualPriceId = process.env.STRIPE_PRO_ANNUAL_PRICE_ID;
-const stripeStarterPriceId = process.env.STRIPE_STARTER_PRICE_ID;
-const stripeStarterAnnualPriceId = process.env.STRIPE_STARTER_ANNUAL_PRICE_ID;
-const stripeExtraUserPriceId = process.env.STRIPE_EXTRA_USER_PRICE_ID;
 
-export const stripe = stripeSecretKey ? new Stripe(stripeSecretKey) : null;
-
-export function isBillingConfigured() {
-  return Boolean(stripeSecretKey && stripeProPriceId);
+/**
+ * Key-mode guard: the Stripe client is only created when the key's mode matches APP_ENV
+ * (production → live, everything else → test). On a mismatch `stripe` stays null so no
+ * request can ever reach Stripe with the wrong kind of key; server.js also refuses to start.
+ */
+export const stripeKeyCheck = checkStripeKeyMode();
+if (!stripeKeyCheck.ok) {
+  console.error(`[BILLING] ${stripeKeyCheck.message} Billing is disabled.`);
 }
 
-function getPriceIdForPlan(plan, billingPeriod) {
-  const isAnnual = billingPeriod === "annual";
-  if (plan === "pro") {
-    return isAnnual && stripeProAnnualPriceId ? stripeProAnnualPriceId : stripeProPriceId;
+export const stripe = stripeSecretKey && stripeKeyCheck.ok ? new Stripe(stripeSecretKey) : null;
+
+/** True when the Stripe key is present and its mode matches APP_ENV, and at least one plan price is set. */
+export function isBillingConfigured() {
+  return Boolean(stripe) && getBillingConfig().configured;
+}
+
+/** Facts for the UI (no secrets): configured?, test mode?, which plan/period prices exist. */
+export function getPublicBillingConfig() {
+  return { ...getBillingConfig(), trialDays: getTrialDays() };
+}
+
+/** Error whose message is safe to show to the customer. */
+export class BillingError extends Error {
+  constructor(message, status = 400, code = "BILLING_ERROR") {
+    super(message);
+    this.name = "BillingError";
+    this.status = status;
+    this.code = code;
   }
-  if (plan === "starter") {
-    if (isAnnual && stripeStarterAnnualPriceId) return stripeStarterAnnualPriceId;
-    if (stripeStarterPriceId) return stripeStarterPriceId;
+}
+
+/** An org with a live (or trialing / past-due) Stripe subscription changes plan in place, not via a second Checkout. */
+export function hasActiveSubscription(org) {
+  return Boolean(
+    org?.stripeSubscriptionId &&
+      ["active", "trialing", "past_due"].includes(org.stripeSubscriptionStatus ?? "")
+  );
+}
+
+/**
+ * Trial days Stripe Checkout may grant. Decided on the server (never from the browser):
+ * 0 if the org has ever had a Stripe subscription; the remaining days if it is mid app-trial; otherwise the full trial.
+ */
+export function trialDaysForCheckout(org, now = new Date()) {
+  if (org?.stripeSubscriptionId || org?.stripeSubscriptionStatus) return 0;
+  if (org?.isOnTrial && org.trialEndsAt) {
+    const remaining = Math.ceil((new Date(org.trialEndsAt) - now) / (24 * 60 * 60 * 1000));
+    return Math.max(0, Math.min(remaining, getTrialDays()));
   }
-  return stripeProPriceId;
+  return getTrialDays();
 }
 
 /**
@@ -122,23 +159,48 @@ async function resolveVerifiedOrganizationForSubscription(subscription, eventTyp
   return { organizationId, org, eventCustomerId, eventSubscriptionId };
 }
 
+function requireStripe() {
+  if (!stripe) {
+    throw new BillingError("Billing isn't available right now. Please contact support.", 503, "BILLING_UNAVAILABLE");
+  }
+  return stripe;
+}
+
+function normalisePlan(plan) {
+  if (plan !== "starter" && plan !== "pro") {
+    throw new BillingError("Choose the Starter or Pro plan.", 400, "INVALID_PLAN");
+  }
+  return plan;
+}
+
+function requirePriceId(plan, billingPeriod) {
+  const priceId = getPriceIdForPlan(plan, billingPeriod);
+  if (!priceId) {
+    throw new BillingError(
+      `${plan === "pro" ? "Pro" : "Starter"} ${billingPeriod === "annual" ? "yearly" : "monthly"} billing isn't available yet. Please choose another option or contact support.`,
+      400,
+      "PRICE_NOT_CONFIGURED"
+    );
+  }
+  return priceId;
+}
+
 /**
- * @param {Object} opts - { organizationId, customerEmail, successUrl, cancelUrl, plan, billingPeriod, stripeTrialDays }
+ * Start Stripe Checkout for a NEW subscription. The plan and billing period come from the customer's
+ * choice; the trial length is decided here (see trialDaysForCheckout), never by the browser.
+ * @param {Object} opts - { organizationId, customerEmail, successUrl, cancelUrl, plan, billingPeriod }
  */
 export async function createCheckoutSession(opts) {
-  if (!stripe || !stripeProPriceId) {
-    throw new Error("Stripe billing is not configured. Set STRIPE_SECRET_KEY and STRIPE_PRO_PRICE_ID.");
-  }
+  const client = requireStripe();
   const {
     organizationId,
     teamId: legacyTeamId,
     customerEmail,
     successUrl,
     cancelUrl,
-    plan = "pro",
     billingPeriod = "monthly",
-    stripeTrialDays = 14,
   } = opts;
+  const plan = normalisePlan(opts.plan ?? "pro");
 
   let orgId = organizationId;
   if (!orgId && legacyTeamId) {
@@ -146,16 +208,20 @@ export async function createCheckoutSession(opts) {
     orgId = team?.organizationId;
   }
   const org = await organizationOps.findById(orgId);
-  if (!org) throw new Error("Organization not found");
-
-  const priceId = getPriceIdForPlan(plan, billingPeriod);
-  if (!priceId) {
-    throw new Error(`No Stripe price configured for plan "${plan}" and billing "${billingPeriod}".`);
+  if (!org) throw new BillingError("We couldn't find your account.", 404, "ORG_NOT_FOUND");
+  if (hasActiveSubscription(org)) {
+    throw new BillingError(
+      "You already have a subscription. Use Change plan to switch.",
+      409,
+      "ALREADY_SUBSCRIBED"
+    );
   }
+
+  const priceId = requirePriceId(plan, billingPeriod);
 
   let customerId = org.stripeCustomerId;
   if (!customerId) {
-    const customer = await stripe.customers.create({
+    const customer = await client.customers.create({
       email: customerEmail,
       metadata: { organizationId: org.id },
     });
@@ -164,11 +230,12 @@ export async function createCheckoutSession(opts) {
   }
 
   const subscriptionData = { metadata: { organizationId: org.id, plan } };
-  if (typeof stripeTrialDays === "number" && stripeTrialDays > 0) {
-    subscriptionData.trial_period_days = stripeTrialDays;
+  const trialDays = trialDaysForCheckout(org);
+  if (trialDays > 0) {
+    subscriptionData.trial_period_days = trialDays;
   }
 
-  const session = await stripe.checkout.sessions.create({
+  const session = await client.checkout.sessions.create({
     customer: customerId,
     mode: "subscription",
     line_items: [
@@ -185,6 +252,68 @@ export async function createCheckoutSession(opts) {
   });
 
   return { url: session.url };
+}
+
+/**
+ * Switch an existing subscription to another plan and/or billing period (upgrade, downgrade, monthly ↔ yearly).
+ * Updates the Stripe subscription in place (prorated) so the customer never ends up with two subscriptions.
+ * Extra-user slots above the new plan's maximum are trimmed. Cancelling to Free goes through the customer portal.
+ */
+export async function changeSubscriptionPlan(organizationId, planInput, billingPeriod = "monthly") {
+  const client = requireStripe();
+  const plan = normalisePlan(planInput);
+  const org = await organizationOps.findById(organizationId);
+  if (!org) throw new BillingError("We couldn't find your account.", 404, "ORG_NOT_FOUND");
+  if (!hasActiveSubscription(org)) {
+    throw new BillingError("You don't have a subscription yet. Choose a plan to start one.", 409, "NO_SUBSCRIPTION");
+  }
+  const priceId = requirePriceId(plan, billingPeriod);
+
+  const sub = await client.subscriptions.retrieve(org.stripeSubscriptionId, {
+    expand: ["items.data.price"],
+  });
+  if (!["active", "trialing"].includes(sub.status)) {
+    throw new BillingError("Your subscription isn't active. Use Manage subscription to fix the payment first.", 409, "SUBSCRIPTION_INACTIVE");
+  }
+
+  const extraUserPriceId = getStripePriceIds().extraUser;
+  const items = sub.items?.data ?? [];
+  const planItem = items.find((it) => it.price?.id && it.price.id !== extraUserPriceId);
+  if (!planItem) {
+    throw new BillingError("We couldn't find your current plan on Stripe. Please contact support.", 409, "NO_PLAN_ITEM");
+  }
+  if (planItem.price.id === priceId) {
+    throw new BillingError("You're already on that plan.", 400, "NO_CHANGE");
+  }
+
+  const updates = [{ id: planItem.id, price: priceId }];
+  const maxExtra = getPlanLimits(plan).maxExtraUserSlots ?? 0;
+  let extraUserSlots = getExtraUserSlots(org);
+  const extraItem = extraUserPriceId ? items.find((it) => it.price?.id === extraUserPriceId) : null;
+  if (extraItem) {
+    if (maxExtra === 0) {
+      updates.push({ id: extraItem.id, deleted: true });
+      extraUserSlots = 0;
+    } else if ((extraItem.quantity ?? 0) > maxExtra) {
+      updates.push({ id: extraItem.id, quantity: maxExtra });
+      extraUserSlots = maxExtra;
+    }
+  }
+
+  await client.subscriptions.update(sub.id, {
+    items: updates,
+    metadata: { ...(sub.metadata ?? {}), organizationId: org.id, plan },
+    proration_behavior: "create_prorations",
+  });
+
+  const limits = getPlanLimits(plan);
+  await organizationOps.update(org.id, {
+    plan,
+    maxProperties: limits.maxProperties,
+    extraUserSlots,
+    billingInterval: billingPeriod === "annual" ? "year" : "month",
+  });
+  return { plan, billingPeriod, extraUserSlots };
 }
 
 /**
@@ -219,6 +348,7 @@ export function getExtraUserSlots(org) {
  * Update extra user add-on quantity on the organization subscription.
  */
 export async function updateExtraUserSlots(organizationId, newQuantity) {
+  const stripeExtraUserPriceId = getStripePriceIds().extraUser;
   if (!stripe || !stripeExtraUserPriceId) {
     throw new Error("Extra user pricing is not configured. Set STRIPE_EXTRA_USER_PRICE_ID.");
   }
@@ -306,10 +436,15 @@ export async function handleWebhook(rawBody, signature) {
         const { organizationId, eventCustomerId } = resolved;
         const status = subscription.status;
         const isActive = ["active", "trialing"].includes(status);
-        const plan = subscription.metadata?.plan === "starter" ? "starter" : "pro";
-        const limits = getPlanLimits(plan);
+        const stripeExtraUserPriceId = getStripePriceIds().extraUser;
         const items = subscription.items?.data ?? [];
         const planItem = items.find((item) => item.price?.id && item.price.id !== stripeExtraUserPriceId);
+        // The price actually on the subscription is the truth (the customer portal can switch plans
+        // without touching metadata); metadata is the fallback for prices we don't recognise.
+        const plan =
+          planFromPriceId(planItem?.price?.id)?.plan ??
+          (subscription.metadata?.plan === "starter" ? "starter" : "pro");
+        const limits = getPlanLimits(plan);
         const interval = planItem?.price?.recurring?.interval ?? null;
         const billingInterval = interval === "year" || interval === "month" ? interval : null;
         let extraUserSlots = 0;

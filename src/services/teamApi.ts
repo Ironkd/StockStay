@@ -148,18 +148,25 @@ export const teamApi = {
     });
   },
 
-  createCheckoutSession: async (params?: {
-    plan?: "pro" | "starter";
-    billingPeriod?: "monthly" | "annual";
-    stripeTrialDays?: number;
+  /** Start Stripe Checkout for a new subscription on the chosen plan and billing period. */
+  createCheckoutSession: async (params: {
+    plan: "pro" | "starter";
+    billingPeriod: "monthly" | "annual";
   }): Promise<{ url: string }> => {
     return apiRequest<{ url: string }>("/billing/create-checkout-session", {
       method: "POST",
-      body: JSON.stringify({
-        plan: params?.plan ?? "pro",
-        billingPeriod: params?.billingPeriod ?? "monthly",
-        stripeTrialDays: params?.stripeTrialDays ?? 14,
-      }),
+      body: JSON.stringify({ plan: params.plan, billingPeriod: params.billingPeriod }),
+    });
+  },
+
+  /** Switch an existing subscription to another plan and/or billing period (prorated, in place). */
+  changePlan: async (params: {
+    plan: "pro" | "starter";
+    billingPeriod: "monthly" | "annual";
+  }): Promise<{ plan: string; billingPeriod: string; extraUserSlots: number }> => {
+    return apiRequest("/billing/change-plan", {
+      method: "POST",
+      body: JSON.stringify({ plan: params.plan, billingPeriod: params.billingPeriod }),
     });
   },
 

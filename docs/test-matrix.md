@@ -88,11 +88,13 @@ Frontend: `npm test -- --run` from repo root.
 | E7-4 | todo | inventory value report |
 | E7-5 | covered | `ReportsPage` CSV (location stock + stock transactions) |
 | E7-6 | todo | usage by property |
-| E8-1 | covered | checkout 503 without Stripe |
-| E8-2 | covered | checkout 503 without Stripe |
+| E8-1 | covered | checkout 503 without Stripe; trial length from config (`planConfig.test.js`, `billing-checkout.test.js`: server-decided trial, no second trial, days left mid-trial) |
+| E8-2 | covered | checkout 503 without Stripe; `billing-checkout.test.js` (chosen plan and interval reach Stripe with the right price, success/cancel return to Settings, owner only, already-subscribed 409) |
 | E8-3 | covered | portal 503 without Stripe |
 | E8-4 | covered | (same billing surface) |
-| E8-5 | covered | `e7-e8-and-removed.test.js`, `LandingPage.test.tsx`, `planConfig` unit |
+| E8-5 | covered | `e7-e8-and-removed.test.js`, `LandingPage.test.tsx` (live prices, no hardcoded fallback), `PricingPage.test.tsx` (config-driven prices/features/trial/savings, sign-in vs signed-in buttons), `planConfig` unit (feature lines generated from limits) |
+| E8-6 | covered | `src/components/billing/PlanPicker.test.tsx` (choose plan + yearly → checkout payload and redirect, highlighted plan, unavailable interval/unconfigured billing, upgrade/downgrade/interval switch with confirmation, extra-user trimming warning, errors); `billing-checkout.test.js` (`change-plan`: upgrade, yearly switch, Pro→Starter trims extras 3→2, no-op/invalid/inactive refused, owner only; no fallback to monthly; webhook plan from price id) |
+| E8-7 | covered | `unit/stripeConfig.test.js` (staging rejects live, production rejects test, local never live, no key echoed); `billing-checkout.test.js` (mismatch → FATAL log, 503, Stripe never called; a child process really exits 1; `/api/billing/config` `testMode`); `PlanPicker.test.tsx` (test-card hint only in test mode). **Not covered:** a real Stripe test checkout/portal/webhook round trip needs Stripe test keys, prices and the staging webhook — see `environments.md` Step 4 |
 | R-1 | covered | legacy `/api/sales` gone |
 | R-2 | covered | legacy bill-to gone |
 

@@ -18,6 +18,7 @@ import {
 import { sendSupportEmail, getSupportEmail } from "./email.js";
 import { getAllPlans, downgradeExpiredTrials } from "./trialManager.js";
 import { handleWebhook } from "./billing.js";
+import { checkStripeKeyMode } from "./stripeConfig.js";
 import { registerAllRoutes } from "./routes/register.js";
 
 const app = express();
@@ -43,6 +44,14 @@ if (isProduction && (!process.env.JWT_SECRET || JWT_SECRET === DEFAULT_JWT_SECRE
   console.error(
     "FATAL: JWT_SECRET must be set to a non-default value when NODE_ENV=production."
   );
+  process.exit(1);
+}
+
+// Stripe key mode must match APP_ENV: production = live keys, staging/local = test keys.
+// Staging must never be able to charge real cards; production must never run on test keys.
+const stripeKeyCheck = checkStripeKeyMode();
+if (!stripeKeyCheck.ok) {
+  console.error(`FATAL: ${stripeKeyCheck.message}`);
   process.exit(1);
 }
 
@@ -299,6 +308,9 @@ export async function startServer() {
     console.log(`📝 API available at http://localhost:${PORT}/api`);
     console.log(`🛠  AdminJS at http://localhost:${PORT}/admin`);
     console.log(`🌍 APP_ENV=${appEnv}`);
+    console.log(
+      `💳 Stripe: ${stripeKeyCheck.configured ? `${String(stripeKeyCheck.actual).toUpperCase()} mode` : "not configured"}`
+    );
   });
 }
 

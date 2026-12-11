@@ -1,19 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Badge, Button, Icon } from "../components/ui";
+import { Button } from "../components/ui";
+import { PricingTable } from "../components/billing/PricingTable";
+import { useAuth } from "../contexts/useAuth";
 import { fetchPlansConfig } from "../services/plansApi";
-import type { PlansConfig } from "../types";
-
-function formatCap(n: number | null | undefined, unlimitedLabel = "Unlimited"): string {
-  if (n == null) return unlimitedLabel;
-  return String(n);
-}
+import { isPaidPlanId, type BillingPeriod } from "../lib/plans";
+import type { PlanTierLimits, PlansConfig } from "../types";
 
 export const PricingPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [config, setConfig] = useState<PlansConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [billingPeriod, setBillingPeriod] = useState<"monthly" | "annual">("monthly");
+  const [period, setPeriod] = useState<BillingPeriod>("monthly");
 
   useEffect(() => {
     fetchPlansConfig()
@@ -21,7 +20,30 @@ export const PricingPage: React.FC = () => {
       .catch((err) => setError(err instanceof Error ? err.message : "Couldn’t load the plans. Please try again."));
   }, []);
 
-  const tiers = config ? [config.plans.free, config.plans.starter, config.plans.pro] : [];
+  const renderAction = (plan: PlanTierLimits, chosen: BillingPeriod) => {
+    if (user) {
+      // Signed in: paid plans go straight to the plan picker in Settings, pre-selected.
+      if (!isPaidPlanId(plan.id)) return null;
+      return (
+        <Button
+          type="button"
+          className={`pricing-button ${plan.id === "starter" ? "primary" : ""}`}
+          onClick={() => navigate(`/settings?tab=billing&plan=${plan.id}&period=${chosen}`)}
+        >
+          Choose {plan.name}
+        </Button>
+      );
+    }
+    return (
+      <Button
+        type="button"
+        className={`pricing-button ${plan.id === "starter" ? "primary" : ""}`}
+        onClick={() => navigate("/login?mode=signup")}
+      >
+        {plan.monthlyPrice === 0 ? "Get started free" : `Start with ${plan.name}`}
+      </Button>
+    );
+  };
 
   return (
     <div className="landing-page">
@@ -36,22 +58,32 @@ export const PricingPage: React.FC = () => {
               </span>
             </Link>
             <div className="landing-nav-links">
-              <Button type="button" variant="secondary" className="nav-button" onClick={() => navigate("/login")}>
-                Sign in
-              </Button>
-              <Button type="button" className="nav-button primary" onClick={() => navigate("/login?mode=signup")}>
-                Get started
-              </Button>
+              {user ? (
+                <Button type="button" className="nav-button primary" onClick={() => navigate("/dashboard")}>
+                  Back to the app
+                </Button>
+              ) : (
+                <>
+                  <Button type="button" variant="secondary" className="nav-button" onClick={() => navigate("/login")}>
+                    Sign in
+                  </Button>
+                  <Button type="button" className="nav-button primary" onClick={() => navigate("/login?mode=signup")}>
+                    Get started
+                  </Button>
+                </>
+              )}
             </div>
           </nav>
         </div>
       </header>
 
       <main className="legal-content">
-        <div className="legal-inner">
+        <div className="legal-inner pricing-inner">
           <h1>Pricing</h1>
           <p className="legal-updated">
-            Plan limits shown here are always up to date{config ? `. Prices are in ${config.currency}` : ""}.
+            Start free, then upgrade when you need more properties or people.
+            {config ? ` Prices are in ${config.currency}.` : ""}
+            {config?.trialDays ? ` Starter and Pro start with a ${config.trialDays}-day free trial.` : ""}
           </p>
 
           {error && (
@@ -60,78 +92,14 @@ export const PricingPage: React.FC = () => {
             </div>
           )}
 
-          <div className="billing-toggle" role="group" aria-label="Billing period">
-            <Button
-              type="button"
-              variant="ghost"
-              className={`billing-option ${billingPeriod === "monthly" ? "active" : ""}`}
-              onClick={() => setBillingPeriod("monthly")}
-            >
-              Monthly
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className={`billing-option ${billingPeriod === "annual" ? "active" : ""}`}
-              onClick={() => setBillingPeriod("annual")}
-            >
-              Annual
-            </Button>
-          </div>
-
-          <div className="pricing-grid">
-            {tiers.map((plan) => (
-              <div key={plan.id} className={`pricing-card ${plan.id === "starter" ? "featured" : ""}`}>
-                <div className="pricing-header">
-                  {plan.id === "starter" ? (
-                    <div className="pricing-card-badge-row">
-                      <Badge tone="info">Most popular</Badge>
-                    </div>
-                  ) : null}
-                  <h3>{plan.name}</h3>
-                  <div className="pricing-price">
-                    <span className="price-amount">${billingPeriod === "monthly" ? plan.monthlyPrice : plan.annualPrice}</span>
-                    <span className="price-period">
-                      {plan.monthlyPrice === 0
-                        ? " forever"
-                        : billingPeriod === "monthly"
-                          ? " / month"
-                          : " / year"}
-                    </span>
-                  </div>
-                </div>
-                <ul className="pricing-features">
-                  {(plan.marketingFeatures && plan.marketingFeatures.length > 0
-                    ? plan.marketingFeatures
-                    : [
-                        `${formatCap(plan.maxProperties)} properties`,
-                        `${formatCap(plan.baseMaxUsers ?? plan.maxUsers)} users`,
-                        `${formatCap(plan.maxStockLocations)} storage location${plan.maxStockLocations === 1 ? "" : "s"}`,
-                        `${plan.maxSupplyItems == null ? "Unlimited" : `Up to ${plan.maxSupplyItems}`} item types`,
-                        `${plan.maxSkus == null ? "Unlimited" : `Up to ${plan.maxSkus}`} brands & sizes`,
-                      ]
-                  ).map((line) => (
-                    <li key={line}>
-                      <Icon name="check" size={14} />
-                      {line}
-                    </li>
-                  ))}
-                </ul>
-                {config && plan.id !== "free" && (plan.maxExtraUserSlots ?? 0) > 0 && (
-                  <p className="pricing-extra-users">
-                    Extra users: up to {plan.maxExtraUserSlots} @ ${config.extraUserPrice}/mo each
-                  </p>
-                )}
-                <Button
-                  type="button"
-                  className={`pricing-button ${plan.id === "starter" ? "primary" : ""}`}
-                  onClick={() => navigate("/login?mode=signup")}
-                >
-                  Get started
-                </Button>
-              </div>
-            ))}
-          </div>
+          {config ? (
+            <PricingTable
+              config={config}
+              period={period}
+              onPeriodChange={setPeriod}
+              renderAction={renderAction}
+            />
+          ) : null}
 
           {!config && !error && <p>Loading plans…</p>}
         </div>

@@ -5078,6 +5078,15 @@ button.property-tab.active:hover {
   transition: all 0.3s ease;
 }
 
+.pricing-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.pricing-card .pricing-features {
+  flex: 1;
+}
+
 .pricing-card:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-md);
@@ -5262,6 +5271,89 @@ button.property-tab.active:hover {
   color: var(--color-gray-500);
 }
 
+.pricing-trial {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.pricing-card.selected {
+  outline: 3px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
+.pricing-included {
+  max-width: 720px;
+  margin: 40px auto 0;
+  text-align: center;
+}
+
+.pricing-included h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.pricing-included ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 24px;
+  color: var(--color-gray-700);
+}
+
+.pricing-included li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pricing-included li svg {
+  color: var(--color-success);
+}
+
+/* In-app plan picker (Settings → Billing & Plan) */
+.plan-picker .billing-toggle {
+  margin: 16px auto;
+}
+
+.plan-picker .pricing-grid {
+  margin-top: 24px;
+  gap: 20px;
+}
+
+.plan-picker .pricing-card {
+  padding: 24px;
+}
+
+.plan-picker .pricing-features li {
+  font-size: 14px;
+  padding: 8px 0;
+}
+
+.plan-picker-note,
+.plan-picker-loading {
+  margin: 16px 0 0;
+  font-size: 14px;
+  color: var(--color-gray-500);
+}
+
+.billing-test-mode {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px dashed var(--color-warning, #d97706);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg, #fffbeb);
+  font-size: 14px;
+  color: var(--color-gray-900);
+}
+
 /* CTA Section */
 .landing-cta {
   padding: 100px 0;
@@ -5363,6 +5455,11 @@ button.property-tab.active:hover {
   max-width: 720px;
   margin: 0 auto;
   padding: 0 24px;
+}
+
+/* The Pricing page needs room for three plan cards side by side. */
+.legal-inner.pricing-inner {
+  max-width: 1120px;
 }
 
 .legal-inner h1 {

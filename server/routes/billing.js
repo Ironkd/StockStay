@@ -2,10 +2,14 @@ import {
   organizationOps,
 } from "../db.js";
 import {
+  BillingError,
+  changeSubscriptionPlan,
   createCheckoutSession,
   createCustomerPortalSession,
   ensureOrgStripeCustomer,
+  getPublicBillingConfig,
   isBillingConfigured,
+  stripeKeyCheck,
   updateExtraUserSlots,
 } from "../billing.js";
 import { getEffectivePlan, getPlanLimits } from "../trialManager.js";
@@ -24,11 +28,44 @@ export function registerBillingRoutes(app, deps) {
 
 const APP_URL = process.env.APP_URL || process.env.FRONTEND_URL || "http://localhost:5173";
 
+/**
+ * Public, secret-free billing facts: is billing on, is Stripe in TEST mode (staging shows a
+ * "use card 4242…" hint), which plan/period prices exist, trial length.
+ */
+app.get("/api/billing/config", (_req, res) => {
+  res.json(getPublicBillingConfig());
+});
+
+/** Shared guard: billing on + key mode matches APP_ENV; a mismatch is logged loudly and reported as unavailable. */
+function billingUnavailable(res) {
+  if (!stripeKeyCheck.ok) {
+    console.error(`[BILLING] Refusing billing request: ${stripeKeyCheck.message}`);
+    return res.status(503).json({ message: "Billing is temporarily unavailable. Please contact support." });
+  }
+  if (!isBillingConfigured()) {
+    return res.status(503).json({ message: "Billing is not configured. Contact support." });
+  }
+  return null;
+}
+
+function sendBillingError(res, error, fallbackMessage, logLabel) {
+  if (error instanceof BillingError) {
+    return res.status(error.status).json({ message: error.message, code: error.code });
+  }
+  console.error(logLabel, error);
+  return res.status(500).json({ message: fallbackMessage });
+}
+
+function parseChoice(body) {
+  const plan = body?.plan === "starter" || body?.plan === "pro" ? body.plan : null;
+  const billingPeriod = body?.billingPeriod === "annual" ? "annual" : "monthly";
+  return { plan, billingPeriod };
+}
+
 app.post("/api/billing/create-checkout-session", authenticateToken, async (req, res) => {
   try {
-    if (!isBillingConfigured()) {
-      return res.status(503).json({ message: "Billing is not configured. Contact support." });
-    }
+    const unavailable = billingUnavailable(res);
+    if (unavailable) return unavailable;
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.organizationId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });
@@ -36,12 +73,14 @@ app.post("/api/billing/create-checkout-session", authenticateToken, async (req, 
     if (!currentUser.isOrgOwner) {
       return res.status(403).json({ message: "Only the account owner can manage billing." });
     }
+    const { plan, billingPeriod } = parseChoice(req.body);
+    if (!plan) {
+      return res.status(400).json({ message: "Choose the Starter or Pro plan.", code: "INVALID_PLAN" });
+    }
     const base = (APP_URL || "").replace(/\/$/, "");
-    const successUrl = req.body.successUrl || `${base}/dashboard?checkout=success`;
-    const cancelUrl = req.body.cancelUrl || `${base}/pricing?checkout=cancelled`;
-    const plan = req.body.plan === "starter" ? "starter" : "pro";
-    const billingPeriod = req.body.billingPeriod === "annual" ? "annual" : "monthly";
-    const stripeTrialDays = typeof req.body.stripeTrialDays === "number" ? req.body.stripeTrialDays : 14;
+    const successUrl = req.body.successUrl || `${base}/settings?checkout=success`;
+    const cancelUrl = req.body.cancelUrl || `${base}/settings?checkout=cancelled`;
+    // Trial length is decided server-side; any stripeTrialDays sent by a client is ignored.
     const { url } = await createCheckoutSession({
       organizationId: currentUser.organizationId,
       customerEmail: currentUser.email,
@@ -49,20 +88,40 @@ app.post("/api/billing/create-checkout-session", authenticateToken, async (req, 
       cancelUrl,
       plan,
       billingPeriod,
-      stripeTrialDays,
     });
     res.json({ url });
   } catch (error) {
-    console.error("Create checkout session error:", error);
-    res.status(500).json({ message: "We couldn't start checkout. Please try again." });
+    sendBillingError(res, error, "We couldn't start checkout. Please try again.", "Create checkout session error:");
+  }
+});
+
+/** Switch an existing subscription to another plan / billing period (upgrade, downgrade, monthly <-> yearly). */
+app.post("/api/billing/change-plan", authenticateToken, async (req, res) => {
+  try {
+    const unavailable = billingUnavailable(res);
+    if (unavailable) return unavailable;
+    const currentUser = await loadCurrentUser(req);
+    if (!currentUser?.organizationId) {
+      return res.status(400).json({ message: "Your account isn't part of a team yet." });
+    }
+    if (!currentUser.isOrgOwner) {
+      return res.status(403).json({ message: "Only the account owner can manage billing." });
+    }
+    const { plan, billingPeriod } = parseChoice(req.body);
+    if (!plan) {
+      return res.status(400).json({ message: "Choose the Starter or Pro plan.", code: "INVALID_PLAN" });
+    }
+    const result = await changeSubscriptionPlan(currentUser.organizationId, plan, billingPeriod);
+    res.json(result);
+  } catch (error) {
+    sendBillingError(res, error, "We couldn't change your plan. Please try again.", "Change plan error:");
   }
 });
 
 app.post("/api/billing/customer-portal", authenticateToken, async (req, res) => {
   try {
-    if (!isBillingConfigured()) {
-      return res.status(503).json({ message: "Billing is not configured. Contact support." });
-    }
+    const unavailable = billingUnavailable(res);
+    if (unavailable) return unavailable;
     const currentUser = await loadCurrentUser(req);
     if (!currentUser?.organizationId) {
       return res.status(400).json({ message: "Your account isn't part of a team yet." });

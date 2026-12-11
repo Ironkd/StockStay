@@ -1,6 +1,7 @@
 {
   "currency": "USD",
   "extraUserPrice": 5,
+  "trialDays": 14,
   "plans": {
     "free": {
       "id": "free",
@@ -15,13 +16,10 @@
       "maxStockLocations": 1,
       "maxSupplyItems": 10,
       "maxSkus": 15,
-      "features": ["basic_tracking"],
-      "marketingFeatures": [
-        "1 property",
-        "1 user (just you)",
-        "1 storage location",
-        "Up to 10 item types",
-        "Up to 15 brands & sizes",
+      "features": [
+        "basic_tracking"
+      ],
+      "highlights": [
         "No credit card required"
       ]
     },
@@ -49,14 +47,7 @@
         "value_per_property",
         "csv_export"
       ],
-      "marketingFeatures": [
-        "3 properties",
-        "3 users included",
-        "Up to 2 extra users",
-        "3 storage locations",
-        "Up to 50 item types",
-        "Up to 100 brands & sizes",
-        "Low-stock alerts & spreadsheet downloads",
+      "highlights": [
         "Everything in Free"
       ]
     },
@@ -86,16 +77,16 @@
         "shopping_list",
         "invoicing"
       ],
-      "marketingFeatures": [
-        "10 properties",
-        "5 users included",
-        "Up to 3 extra users",
-        "10 storage locations",
-        "Unlimited item types, brands & sizes",
-        "Shopping list & invoicing",
-        "Per-property permissions",
+      "highlights": [
+        "Shopping list",
         "Everything in Starter"
       ]
     }
-  }
+  },
+  "includedInEveryPlan": [
+    "Stock tracking across your properties",
+    "Client billing and invoices",
+    "Reports and low-stock alerts",
+    "Spreadsheet downloads"
+  ]
 }

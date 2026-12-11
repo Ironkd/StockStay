@@ -39,11 +39,61 @@ function loadConfig() {
 
 const { data: planData } = loadConfig();
 
+/** Free-trial length (days) for app trials and the Stripe Checkout trial. One source: plan-limits.json. */
+export function getTrialDays() {
+  const days = Number(planData.trialDays);
+  return Number.isFinite(days) && days >= 0 ? Math.floor(days) : 14;
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const upTo = (n, noun) => (n == null ? `Unlimited ${noun}` : `Up to ${n} ${noun}`);
+
+/**
+ * Customer-facing feature lines, generated from the numeric limits so they can never drift from what
+ * the server enforces. Non-numeric selling points come from the plan's `highlights` in plan-limits.json.
+ */
+export function buildMarketingFeatures(plan, extraUserPrice = planData.extraUserPrice ?? 5) {
+  const lines = [];
+  lines.push(plan.maxProperties == null ? "Unlimited properties" : plural(plan.maxProperties, "property", "properties"));
+  if (plan.baseMaxUsers != null) {
+    lines.push(`${plan.baseMaxUsers} users included`);
+    if ((plan.maxExtraUserSlots ?? 0) > 0) {
+      lines.push(`Up to ${plan.maxExtraUserSlots} extra users at $${extraUserPrice}/mo each`);
+    }
+  } else if (plan.maxUsers === 1) {
+    lines.push("1 user (just you)");
+  } else if (plan.maxUsers == null) {
+    lines.push("Unlimited users");
+  } else {
+    lines.push(`${plan.maxUsers} users`);
+  }
+  lines.push(
+    plan.maxStockLocations == null
+      ? "Unlimited storage locations"
+      : plural(plan.maxStockLocations, "storage location", "storage locations")
+  );
+  if (plan.maxSupplyItems == null && plan.maxSkus == null) {
+    lines.push("Unlimited item types, brands & sizes");
+  } else {
+    lines.push(upTo(plan.maxSupplyItems, "item types"));
+    lines.push(upTo(plan.maxSkus, "brands & sizes"));
+  }
+  for (const line of plan.highlights ?? []) lines.push(line);
+  return lines;
+}
+
 export function getAllPlans() {
+  const extraUserPrice = planData.extraUserPrice ?? 5;
+  const plans = {};
+  for (const [id, plan] of Object.entries(planData.plans)) {
+    plans[id] = { ...plan, marketingFeatures: buildMarketingFeatures(plan, extraUserPrice) };
+  }
   return {
     currency: planData.currency || "USD",
-    extraUserPrice: planData.extraUserPrice ?? 5,
-    plans: planData.plans,
+    extraUserPrice,
+    trialDays: getTrialDays(),
+    includedInEveryPlan: planData.includedInEveryPlan ?? [],
+    plans,
   };
 }
 

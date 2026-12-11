@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { LandingPage } from "../pages/LandingPage";
+import { fetchPlansConfig } from "../services/plansApi";
 
 vi.mock("../contexts/useAuth", () => ({
   useAuth: () => ({
@@ -73,5 +74,28 @@ describe("E8-5 Landing live plans + legal footer", () => {
     });
     expect(screen.getByRole("link", { name: /^Terms$/i })).toHaveAttribute("href", "/terms");
     expect(screen.getByRole("link", { name: /^Privacy$/i })).toHaveAttribute("href", "/privacy");
+  });
+
+  it("shows the prices from the live plan config", async () => {
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("$18")).toBeInTheDocument();
+    expect(screen.getByText("$39")).toBeInTheDocument();
+    expect(screen.getByText("3 properties")).toBeInTheDocument();
+  });
+
+  it("never falls back to hardcoded prices when the plans can't load", async () => {
+    vi.mocked(fetchPlansConfig).mockRejectedValueOnce(new Error("down"));
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/couldn’t load the plans/i)).toBeInTheDocument();
+    expect(screen.queryByText("$18")).not.toBeInTheDocument();
+    expect(screen.queryByText("$39")).not.toBeInTheDocument();
   });
 });
